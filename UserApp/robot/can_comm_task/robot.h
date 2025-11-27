@@ -12,8 +12,8 @@
 #define ROBOT_H
 #include "can_comm.h"
 #include "bsp_can.h"
-//#define DEVICE_ROLE_TX 1 // 发送板：定义为1
-#define DEVICE_ROLE_TX 0 // 接收板：注释上一行，定义为0
+#define DEVICE_ROLE_TX 1 // 发送板：定义为1
+//#define DEVICE_ROLE_TX 0 // 接收板：注释上一行，定义为0
 
 #if DEVICE_ROLE_TX
     #define DEVICE_ROLE_STR "TX"
@@ -73,6 +73,6 @@ typedef struct
 */
 void RobotInit();
 
-extern void RobotTask();
+void RobotTask();
 
 #endif // !CAN_COMM_TASK_H

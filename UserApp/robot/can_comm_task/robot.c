@@ -13,43 +13,54 @@
 #include "task.h"
 #include "robot.h"
 #include "robot_config.h"
+#include "remote_control.h"
+
+typedef union {
+  int16_t value;
+  uint8_t bytes[2];
+} Int16ToBytes;
+
+Int16ToBytes transmit_data;
 
 bool init_finish = false;
 
 uint8_t* received_data = NULL;
 CANCommInstance* can_comm_instance = NULL;
+RC_ctrl_t *rc_data;
 
 void RobotInit() {
   // 空实现
-
+  rc_data = RemoteControlInit(&huart3);
+  can_comm_instance = CANCommInit(&comm_config);
 }
 void RobotTask()
 {
     //要在云台和底盘任务开始之前完成该任务的初始化
     vTaskDelay(CAN_COMM_TASK_INIT_TIME);
     // 初始化CAN接收
-    can_comm_instance = CANCommInit(&comm_config);
+    //can_comm_instance = CANCommInit(&comm_config);
 
     init_finish = true;
 
     if (DEVICE_ROLE_TX)
     {
-      while(1)
-      {
-          // 测试数据,实际应用中这些数据应该来自其他模块
-          board_can_comm_data.tx_buff[0] = 1;  // ui_flag
-          board_can_comm_data.tx_buff[1] = 0;  // fric_flag
-          board_can_comm_data.tx_buff[2] = 100; // chassis_vx
-          board_can_comm_data.tx_buff[3] = 50;  // chassis_vy
-          board_can_comm_data.tx_buff[4] = (3000 >> 8) & 0xFF;  // pitch_abs 高字节
-          board_can_comm_data.tx_buff[5] = 3000 & 0xFF;         // pitch_abs 低字节
-          board_can_comm_data.tx_buff[6] = 1;  // chassis_behaviour
-          board_can_comm_data.tx_buff[7] = 0;  // cap_flag
+      transmit_data.value = rc_data->rc.rocker_l_;
+      board_can_comm_data.tx_buff[0] = transmit_data.bytes[0];
+      board_can_comm_data.tx_buff[1] = transmit_data.bytes[1];
 
-          CANCommSend(can_comm_instance, board_can_comm_data.tx_buff);
-          //can数据数据发送
-          vTaskDelay(CAN_COMM_TASK_TIME);
-      }
+      transmit_data.value = rc_data->rc.rocker_l1;
+      board_can_comm_data.tx_buff[2] = transmit_data.bytes[0];
+      board_can_comm_data.tx_buff[3] = transmit_data.bytes[1];
+
+      transmit_data.value = rc_data->rc.rocker_r_;
+      board_can_comm_data.tx_buff[4] = transmit_data.bytes[0];
+      board_can_comm_data.tx_buff[5] = transmit_data.bytes[1];
+
+      board_can_comm_data.tx_buff[6] = rc_data->rc.switch_right;
+
+      CANCommSend(can_comm_instance, board_can_comm_data.tx_buff);
+      //can数据数据发送
+      vTaskDelay(CAN_COMM_TASK_TIME);
     }
     else {
       // 接收板逻辑
