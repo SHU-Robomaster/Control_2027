@@ -59,8 +59,6 @@ void RobotTask()
       board_can_comm_data.tx_buff[6] = rc_data->rc.switch_right;
 
       CANCommSend(can_comm_instance, board_can_comm_data.tx_buff);
-      //can数据数据发送
-      vTaskDelay(CAN_COMM_TASK_TIME);
     }
     else {
       // 接收板逻辑
