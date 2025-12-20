@@ -126,7 +126,7 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                             .Kp = 2.0f,
                             .Ki = 0.0f,
                             .Kd = 0.0f,
-                            .DeadBand = 0.1f,
+                            .DeadBand = 0.001f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
                             .IntegralLimit = 5.0f,
                             .MaxOut = 25.0f,
@@ -156,7 +156,8 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                 {
                     .angle_PID =
                         {
-                            .Kp = 1.0f,
+                            .DeadBand = 0.001f,
+                            .Kp = 1.5f,
                             .Ki = 0.0f,
                             .Kd = 0.0f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
@@ -165,7 +166,7 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                         },
                     .speed_PID =
                         {
-                            .Kp = -1500.0f,
+                            .Kp = -2000.0f,
                             .Ki = -50.0f,
                             .Kd = 0.0f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
@@ -223,7 +224,7 @@ static Shoot_Init_Config_s shoot_init_config = {
             .friction_num = 2,                       // 摩擦轮数量
             .friction_speed = 22000.0f,              // 摩擦轮速度
             .friction_coefficients = {1.0f, 1.25f},  // 摩擦轮速度比例系数
-            .deadtime_burstfire = 100,
+            .deadtime_burstfire = 400,
             .deadtime_onebullet = 500,
             .target_speed = 12.0f,
             .bullet_speed_adjustment = 10.0f,

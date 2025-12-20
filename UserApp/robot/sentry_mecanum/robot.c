@@ -89,8 +89,8 @@ static void RemoteControlSet() {
       trigger_time = DWT_GetTimeline_s();
     }
     if (DWT_GetTimeline_s() - trigger_time > 1.0f) {
-      // shoot_ctrl_cmd->load_mode = LOAD_BURSTFIRE;
-      shoot_ctrl_cmd->load_mode = LOAD_1_BULLET;
+      shoot_ctrl_cmd->load_mode = LOAD_BURSTFIRE;
+      // shoot_ctrl_cmd->load_mode = LOAD_1_BULLET;
     } else {
       shoot_ctrl_cmd->load_mode = LOAD_1_BULLET;
     }
@@ -103,7 +103,7 @@ static void RemoteControlSet() {
   }
   // 云台使能,或视觉未识别到目标,纯遥控器拨杆控制
   if (gimbal_ctrl_cmd->gimbal_mode == GIMBAL_ON) {  // 按照摇杆的输出大小进行角度增量,增益系数需调整
-    gimbal_ctrl_cmd->yaw += -0.0002f * (float)rc_data[TEMP].rc.rocker_r_;
+    gimbal_ctrl_cmd->yaw += -0.00005f * (float)rc_data[TEMP].rc.rocker_r_;
     gimbal_ctrl_cmd->pitch -= 0.0001f * (float)rc_data[TEMP].rc.rocker_r1;
   }
   // 云台PITCH轴软件限位 todo:没在云台有点不好
