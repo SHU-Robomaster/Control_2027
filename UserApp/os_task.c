@@ -18,6 +18,7 @@
 // tasks
 #include "buzzer.h"
 #include "daemon.h"
+#include "dmmotor.h"
 #include "ins_task.h"
 #include "master_process.h"
 #include "motor_task.h"
@@ -27,7 +28,7 @@
 #include "dmmotor.h"
 // bsp
 #include "bsp_init.h"
-#include "dmmotor.h"
+
 
 osThreadId motorTaskHandle;
 osThreadId daemonTaskHandle;
@@ -48,14 +49,11 @@ void OSTaskInit() {
 
   // 由于是阻塞读取传感器,为姿态解算设置较高优先级,确保以1khz的频率执行
   // 后续修改为读取传感器数据准备好的中断处理
-  // osThreadDef(instask, StartINSTASK, osPriorityAboveNormal, 0, 1024);
-  // insTaskHandle = osThreadCreate(osThread(instask), NULL);
-
-  osThreadDef(motortask, StartMOTORTASK, osPriorityBelowNormal, 0, 512);
+  osThreadDef(motortask, StartMOTORTASK, osPriorityBelowNormal, 0, 256);
   motorTaskHandle = osThreadCreate(osThread(motortask), NULL);
 
-  osThreadDef(daemontask, StartDAEMONTASK, osPriorityNormal, 0, 512);
-  daemonTaskHandle = osThreadCreate(osThread(daemontask), NULL);
+  // osThreadDef(daemontask, StartDAEMONTASK, osPriorityNormal, 0, 128);
+  // daemonTaskHandle = osThreadCreate(osThread(daemontask), NULL);
 
   osThreadDef(robottask, StartROBOTTASK, osPriorityNormal, 0, 1024);
   robotTaskHandle = osThreadCreate(osThread(robottask), NULL);
@@ -75,8 +73,8 @@ __attribute__((noreturn)) void StartMOTORTASK(void const *argument) {
     motor_start = DWT_GetTimeline_ms();
     MotorControlTask();
     motor_dt = DWT_GetTimeline_ms() - motor_start;
-    if (motor_dt > 1) LOGERROR("[freeRTOS] MOTOR Task is being DELAY! dt = [%f]", &motor_dt);
-    osDelay(1);
+    if (motor_dt > 2) LOGERROR("[freeRTOS] MOTOR Task is being DELAY! dt = [%f]", &motor_dt);
+    osDelay(2);
   }
 }
 
@@ -101,7 +99,7 @@ __attribute__((noreturn)) void StartROBOTTASK(void const *argument) {
   static float robot_start;
 
   RobotInit();
-  // DMMotorTaskInit();
+  DMMotorTaskInit();
   LOGINFO("[freeRTOS] ROBOT core Task Start");
   // 200Hz-500Hz,若有额外的控制任务如平衡步兵可能需要提升至1kHz
   for (;;) {
