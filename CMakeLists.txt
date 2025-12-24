@@ -20,12 +20,12 @@ project(control-2026 C ASM)
 # 选择构建类型
 set(CMAKE_BUILD_TYPE ${buildType}) # Debug Release RelWithDebInfo MinSizeRel
 
-#set(MCU_TYPE "stm32-f4")
-set(MCU_TYPE "stm32-h7")
+set(MCU_TYPE "stm32-f4")
+#set(MCU_TYPE "stm32-h7")
 
 #set(ROBOT_TYPE "steering_infantry_gimbal")
 #set(ROBOT_TYPE "sentry_mecanum")
-set(ROBOT_TYPE "engineering")
+#set(ROBOT_TYPE "engineering")
 #set(ROBOT_TYPE "infantry_wheel_legged")
 #set(ROBOT_TYPE "infantry_wheel_legged_demo")
 #set(ROBOT_TYPE "hero_mecanum")
@@ -33,6 +33,7 @@ set(ROBOT_TYPE "engineering")
 #set(ROBOT_TYPE "infantry_mecanum")
 #set(ROBOT_TYPE "dart")
 #set(ROBOT_TYPE "debug")
+set(ROBOT_TYPE "armor_model")
 
 include(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/${MCU_TYPE}.cmake)
 
@@ -94,7 +95,11 @@ endif ()
 set_source_files_properties(${ASM_SOURCES} PROPERTIES COMPILE_FLAGS "-x assembler-with-cpp")
 
 # build binary and hex file
-add_executable(${PROJECT_NAME}.elf ${SOURCES} ${ASM_SOURCES} ${LINKER_SCRIPT})
+add_executable(${PROJECT_NAME}.elf ${SOURCES} ${ASM_SOURCES} ${LINKER_SCRIPT}
+        UserApp/robot/armor_model/robot.c
+        UserApp/robot/armor_model/robot.h
+        UserApp/robot/armor_model/robot_config.h
+)
 target_link_libraries(${PROJECT_NAME}.elf ${DSP_NAME} m) # link DSP lib and math lib
 
 add_custom_command(

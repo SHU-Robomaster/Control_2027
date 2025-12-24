@@ -1,0 +1,186 @@
+//
+// Created by PC on 2025/12/22.
+//
+#include "robot.h"
+#include "robot_config.h"
+#include "user_lib.h"
+
+RobotInstance* robot = NULL;
+static HighSpeedInstance* hs = NULL;
+static RC_ctrl_t* rc_data = NULL;
+
+// 辅助：死区处理
+static float GetStickSpeed(int16_t stick, float max_speed) {
+  if (abs(stick) < 50) return 0.0f;
+  return ((float)stick / 660.0f) * max_speed;
+}
+
+// 辅助：检测电机是否堵转 (完全照搬 Dart)
+static bool IsMotorBlocked(DJIMotorInstance *motor) {
+  if (motor == NULL) return false;
+  // 读取底层PID错误状态 (需要 robot_config.h 开启 PID_ErrorHandle)
+  if (motor->motor_controller.speed_PID.ERRORHandler.ERRORType == PID_MOTOR_BLOCKED_ERROR) {
+    // 清除错误，防止死锁
+    motor->motor_controller.speed_PID.ERRORHandler.ERRORType = PID_ERROR_NONE;
+    motor->motor_controller.speed_PID.ERRORHandler.ERRORCount = 0;
+    return true;
+  }
+  return false;
+}
+
+void RobotInit(void) {
+  robot = (RobotInstance*)zmalloc(sizeof(RobotInstance));
+  hs = (HighSpeedInstance*)zmalloc(sizeof(HighSpeedInstance));
+  robot->hs_task = hs;
+
+  rc_data = RemoteControlInit(&huart3);
+  robot->rc_data = rc_data;
+
+  Motor_Init_Config_s track_conf = TRACK_3508_CONFIG(&hcan1, TRACK_MOTOR_ID, MOTOR_DIRECTION_NORMAL);
+  hs->track_motor = DJIMotorInit(&track_conf);
+
+  Motor_Init_Config_s spin_conf = SPIN_6020_CONFIG(&hcan1, SPIN_MOTOR_ID);
+  hs->spin_motor = DJIMotorInit(&spin_conf);
+
+  robot->current_mode = MODE_HS_DEBUG;
+  hs->is_calibrated = false;
+  hs->cali_step = CALI_START;
+}
+
+/* ================= 1. 调试模式 (Debug) ================= */
+void HighSpeedDebugHandler(void) {
+  DJIMotorOuterLoop(hs->track_motor, SPEED_LOOP);
+  // 左摇杆控制速度，用于测试或手动复位
+  float track_ref = GetStickSpeed(rc_data->rc.rocker_l1, 60000.0f);
+  DJIMotorSetPIDRef(hs->track_motor, track_ref);
+
+  // 切到 Debug 就重置校准状态，防止误操作
+  hs->is_calibrated = false;
+  hs->cali_step = CALI_START;
+}
+
+/* ================= 2. 校准模式 (Cali) ================= */
+void HighSpeedCalibrationHandler(void) {
+  switch (hs->cali_step) {
+    case CALI_START:
+      // 1. 清空 PID 积分残留 (重要！)
+      hs->track_motor->motor_controller.speed_PID.ITerm = 0;
+      hs->track_motor->motor_controller.speed_PID.Output = 0;
+
+      // 2. 准备开始撞墙
+      hs->cali_step = CALI_FINDING_ZERO;
+      break;
+
+    case CALI_FINDING_ZERO:
+      // 使用速度环，给一个反向速度 (往回退)
+      DJIMotorOuterLoop(hs->track_motor, SPEED_LOOP);
+      // 负数代表往回跑，如果不对应，请在这里加负号或者改 Config
+      DJIMotorSetPIDRef(hs->track_motor, TRACK_CALI_SPEED);
+
+      // 检测是否撞墙 (IsMotorBlocked)
+      if (IsMotorBlocked(hs->track_motor)) {
+        // 撞到了！记录当前位置为零点
+        hs->zero_ecd = hs->track_motor->measure.total_angle;
+
+        // 刹车
+        DJIMotorSetPIDRef(hs->track_motor, 0);
+
+        // 标记完成
+        hs->is_calibrated = true;
+        hs->cali_step = CALI_DONE;
+      }
+      break;
+
+    case CALI_DONE:
+      // 校准完成，锁住位置 (给 0 速度或锁当前位置)
+      DJIMotorOuterLoop(hs->track_motor, SPEED_LOOP);
+      DJIMotorSetPIDRef(hs->track_motor, 0);
+
+      // 可以在这里重置自动模式的状态
+      hs->track_state = TRACK_STATE_IDLE;
+      break;
+  }
+}
+
+/* ================= 3. 自动模式 (Auto) ================= */
+void HighSpeedAutoHandler(void) {
+  // 安全检查：如果没校准，啥都不干 (或者强制去校准)
+  if (!hs->is_calibrated) {
+    // 可以选择闪灯报错，这里简单处理为停车
+    DJIMotorOuterLoop(hs->track_motor, SPEED_LOOP);
+    DJIMotorSetPIDRef(hs->track_motor, 0);
+    return;
+  }
+
+  // 正常跑：位置环
+  DJIMotorOuterLoop(hs->track_motor, ANGLE_LOOP);
+  float current_pos = hs->track_motor->measure.total_angle;
+
+  switch (hs->track_state) {
+    case TRACK_STATE_IDLE:
+      // 刚进来，准备出发
+      hs->track_state = TRACK_STATE_FORWARD;
+      break;
+
+    case TRACK_STATE_FORWARD:
+      // 目标：零点 + 161700
+      hs->target_ecd = hs->zero_ecd + TRACK_DISTANCE_DELTA;
+      DJIMotorSetPIDRef(hs->track_motor, hs->target_ecd);
+
+      // 判断到位 (误差 < 500)
+      if (hs->target_ecd - current_pos < 500.0f) {
+        hs->track_state = TRACK_STATE_BACKWARD;
+      }
+      break;
+
+    case TRACK_STATE_BACKWARD:
+      // 目标：回到零点
+      hs->target_ecd = hs->zero_ecd + 3000; // 或者 zero_ecd + 100 留点余量
+      DJIMotorSetPIDRef(hs->track_motor, hs->target_ecd);
+
+      // 判断到位 (误差 < 500)
+      if (current_pos - hs->target_ecd < 500.0f) {
+        hs->track_state = TRACK_STATE_FORWARD;
+      }
+      break;
+  }
+}
+
+void RobotTask(void) {
+  if (hs->spin_motor != NULL) {
+    DJIMotorOuterLoop(hs->spin_motor, SPEED_LOOP);
+    DJIMotorSetPIDRef(hs->spin_motor, SPIN_TARGET_SPEED); // 144.0f
+  }
+
+  // -------------------------------------------
+  // 状态机切换逻辑 (仿照 Dart)
+  // -------------------------------------------
+  // 下档：Debug (复位/手动)
+  if (switch_is_down(rc_data->rc.switch_right)) {
+    robot->current_mode = MODE_HS_DEBUG;
+  }
+  // 中档：校准 (自动找零)
+  else if (switch_is_mid(rc_data->rc.switch_right)) {
+    robot->current_mode = MODE_HS_CALI;
+  }
+  // 上档：自动 (往复跑)
+  else if (switch_is_up(rc_data->rc.switch_right)) {
+    robot->current_mode = MODE_HS_AUTO;
+  }
+
+  // 执行对应逻辑
+  switch (robot->current_mode) {
+    case MODE_HS_DEBUG:
+      HighSpeedDebugHandler();
+      break;
+    case MODE_HS_CALI:
+      HighSpeedCalibrationHandler();
+      break;
+    case MODE_HS_AUTO:
+      HighSpeedAutoHandler();
+      break;
+  }
+
+  // 发送 CAN
+  DJIMotorTask();
+}
