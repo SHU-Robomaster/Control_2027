@@ -192,9 +192,9 @@ static Gimbal_Init_Config_s gimbal_init_config = {
           {                                                       \
               .speed_PID =                                        \
                   {                                               \
-                      .Kp = 2.0f,                                 \
-                      .Ki = 0.5f,                                 \
-                      .Kd = 0.0f,                                 \
+                      .Kp = 1.5f,                                 \
+                      .Ki = 0.2f,                                 \
+                      .Kd = 0.01f,                                \
                       .Improve = PID_Integral_Limit,              \
                       .IntegralLimit = 10000.0f,                  \
                       .MaxOut = 15000.0f,                         \
@@ -220,20 +220,20 @@ static Gimbal_Init_Config_s gimbal_init_config = {
 static Shoot_Init_Config_s shoot_init_config = {
     .shoot_param =
         {
-            .one_bullet_delta_angle = 36.0f,        // 发射一发弹丸拨盘转动的距离,由机械设计图纸给出
-            .reduction_ratio_loader = 90.0f,        // M2006拨盘电机的减速比
-            .num_per_circle = 10,                   // 拨盘一圈的装载量
-            .loader_direction = 1,                  // 拨盘旋转方向,1为正向，-1为反向
-            .friction_num = 2,                      // 摩擦轮数量
-            .friction_speed = 24000.0f,             // 摩擦轮速度
-            .friction_coefficients = {1.0f, 1.0f},  // 摩擦轮速度比例系数
+            .one_bullet_delta_angle = 36.0f,          // 发射一发弹丸拨盘转动的距离,由机械设计图纸给出
+            .reduction_ratio_loader = 90.0f,          // M2006拨盘电机的减速比
+            .num_per_circle = 10,                     // 拨盘一圈的装载量
+            .loader_direction = 1,                    // 拨盘旋转方向,1为正向，-1为反向
+            .friction_num = 2,                        // 摩擦轮数量
+            .friction_speed = 37000.0f,               // 摩擦轮速度
+            .friction_coefficients = {1.15f, -1.0f},  // 摩擦轮速度比例系数
             .deadtime_burstfire = 400,
             .deadtime_onebullet = 500,
             .target_speed = 0.0f,
             .bullet_speed_adjustment = 10.0f,
         },
     .friction_motor_config[0] = FRICTION_MOTOR_CONFIG(&hcan1, 4, MOTOR_DIRECTION_NORMAL, MOTOR_DIRECTION_NORMAL),
-    .friction_motor_config[1] = FRICTION_MOTOR_CONFIG(&hcan1, 5, MOTOR_DIRECTION_REVERSE, MOTOR_DIRECTION_REVERSE),
+    .friction_motor_config[1] = FRICTION_MOTOR_CONFIG(&hcan1, 5, MOTOR_DIRECTION_NORMAL, MOTOR_DIRECTION_NORMAL),
 
     .loader_motor_config =
         {
