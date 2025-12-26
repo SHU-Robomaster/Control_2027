@@ -54,9 +54,9 @@ void HighSpeedDebugHandler(void) {
   float track_ref = GetStickSpeed(rc_data->rc.rocker_l1, 60000.0f);
   DJIMotorSetPIDRef(hs->track_motor, track_ref);
 
-  // 切到 Debug 就重置校准状态，防止误操作
-  hs->is_calibrated = false;
-  hs->cali_step = CALI_START;
+//  // 切到 Debug 就重置校准状态，防止误操作
+//  hs->is_calibrated = false;
+//  hs->cali_step = CALI_START;
 }
 
 /* ================= 2. 校准模式 (Cali) ================= */
@@ -112,14 +112,22 @@ void HighSpeedAutoHandler(void) {
     return;
   }
 
+
   // 正常跑：位置环
   DJIMotorOuterLoop(hs->track_motor, ANGLE_LOOP);
   float current_pos = hs->track_motor->measure.total_angle;
 
   switch (hs->track_state) {
     case TRACK_STATE_IDLE:
-      // 刚进来，准备出发
-      hs->track_state = TRACK_STATE_FORWARD;
+      float mid_point = hs->zero_ecd + TRACK_DISTANCE_DELTA / 2.0f;
+
+      if (current_pos < mid_point) {
+        // 靠近起点，向前跑
+        hs->track_state = TRACK_STATE_FORWARD;
+      } else {
+        // 靠近终点，向后跑
+        hs->track_state = TRACK_STATE_BACKWARD;
+      }
       break;
 
     case TRACK_STATE_FORWARD:
@@ -149,7 +157,17 @@ void HighSpeedAutoHandler(void) {
 void RobotTask(void) {
   if (hs->spin_motor != NULL) {
     DJIMotorOuterLoop(hs->spin_motor, SPEED_LOOP);
-    DJIMotorSetPIDRef(hs->spin_motor, SPIN_TARGET_SPEED); // 144.0f
+
+    // 读取左侧拨杆状态 (switch_left)
+    // 假设宏定义：Up=1, Mid=3, Down=2 (具体看你的 remote_control.h 定义，这里使用通用判断)
+
+    if (switch_is_mid(rc_data->rc.switch_left)) {
+      // 【中档】：自动旋转
+      DJIMotorSetPIDRef(hs->spin_motor, SPIN_TARGET_SPEED);
+    } else {
+      // 【上档 或 下档】：停止
+      DJIMotorSetPIDRef(hs->spin_motor, 0.0f);
+    }
   }
 
   // -------------------------------------------
