@@ -44,6 +44,8 @@ typedef struct {
   bool is_calibrated;   // 是否已校准标志
   float zero_ecd;       // 记录下的绝对零点 (Total Angle)
   float target_ecd;     // 当前目标位置
+  float spin_lock_angle; // 记录要锁定的那个角度
+  bool  spin_is_locked;  // 当前是否处于锁定状态
 
 } HighSpeedInstance;
 

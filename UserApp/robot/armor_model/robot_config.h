@@ -53,15 +53,20 @@
       .controller_setting_init_config = {                                            \
           .angle_feedback_source = MOTOR_FEED,                                       \
           .speed_feedback_source = MOTOR_FEED,                                       \
-          .outer_loop_type = SPEED_LOOP,                                             \
-          .close_loop_type = SPEED_LOOP,                                             \
+          .outer_loop_type = SPEED_LOOP,                                           \
+          .close_loop_type = SPEED_LOOP | ANGLE_LOOP,                                \
           .motor_reverse_flag = MOTOR_DIRECTION_NORMAL,                              \
           .feedback_reverse_flag = FEEDBACK_DIRECTION_NORMAL,                        \
       },                                                                             \
       .controller_param_init_config = {                                              \
           .speed_PID = {                                                             \
-              .Kp = 80.0f, .Ki = 6.4f, .Kd = 0.0f,                                   \
+              .Kp = 60.0f, .Ki = 4.1f, .Kd = 0.0f,                                   \
               .MaxOut = 20000.0f, .IntegralLimit = 5000.0f,                          \
+              .Improve = PID_Integral_Limit,                                         \
+          },                                                                         \
+              .angle_PID = {                                                             \
+              .Kp = 45.0f, .Ki = 0.0f, .Kd = 0.5f,                                   \
+              .MaxOut = 10000.0f, /* 限制纠偏时的最大速度 */                          \
               .Improve = PID_Integral_Limit,                                         \
           },                                                                         \
       },                                                                             \

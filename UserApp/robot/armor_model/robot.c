@@ -156,17 +156,36 @@ void HighSpeedAutoHandler(void) {
 
 void RobotTask(void) {
   if (hs->spin_motor != NULL) {
-    DJIMotorOuterLoop(hs->spin_motor, SPEED_LOOP);
-
     // 读取左侧拨杆状态 (switch_left)
-    // 假设宏定义：Up=1, Mid=3, Down=2 (具体看你的 remote_control.h 定义，这里使用通用判断)
-
     if (switch_is_mid(rc_data->rc.switch_left)) {
-      // 【中档】：自动旋转
+      // ===========================
+      // 【中档】：自动旋转 (速度环)
+      // ===========================
+      // 1. 解锁标志位，这样下次停车时会重新记录角度
+      hs->spin_is_locked = false;
+
+      // 2. 切到速度环
+      DJIMotorOuterLoop(hs->spin_motor, SPEED_LOOP);
+
+      // 3. 设定旋转速度
       DJIMotorSetPIDRef(hs->spin_motor, SPIN_TARGET_SPEED);
+
     } else {
-      // 【上档 或 下档】：停止
-      DJIMotorSetPIDRef(hs->spin_motor, 0.0f);
+      // ===========================
+      // 【上/下档】：大力锁死 (角度环)
+      // ===========================
+
+      // 1. 如果还没锁住（刚从旋转状态切过来），立刻捕获当前位置
+      if (hs->spin_is_locked == false) {
+        hs->spin_lock_angle = hs->spin_motor->measure.total_angle;
+        hs->spin_is_locked = true;
+      }
+
+      // 2. 切到角度环 (Position Loop)
+      DJIMotorOuterLoop(hs->spin_motor, ANGLE_LOOP);
+
+      // 3. 设定目标为刚才记录的角度
+      DJIMotorSetPIDRef(hs->spin_motor, hs->spin_lock_angle);
     }
   }
 
