@@ -199,7 +199,17 @@ void RobotTask(void) {
       // 3. 设定旋转速度
       DJIMotorSetPIDRef(hs->spin_motor, SPIN_TARGET_SPEED);
 
-    } else {
+    }
+    else if (switch_is_up(rc_data->rc.switch_left)){
+      hs->spin_is_locked = false;
+
+      // 2. 切到速度环
+      DJIMotorOuterLoop(hs->spin_motor, SPEED_LOOP);
+
+      // 3. 设定旋转速度
+      DJIMotorSetPIDRef(hs->spin_motor, SPIN_TARGET_SPEED_LOW);
+    }
+    else {
       // ===========================
       // 【上/下档】：大力锁死 (角度环)
       // ===========================

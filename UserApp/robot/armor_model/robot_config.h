@@ -13,7 +13,8 @@
 #define TRACK_DISTANCE_DELTA  158000.0f //161700
 // 6020 恒定转速 (0.4 rev/s)
 // 0.4 * 360 = 144 deg/s
-#define SPIN_TARGET_SPEED     160.0f
+#define SPIN_TARGET_SPEED     300.0f //改这个 目标252 改大一下
+#define SPIN_TARGET_SPEED_LOW 160.0f //
 
 // 校准参数
 #define TRACK_CALI_SPEED      -4000.0f   // 撞墙速度 (不要太快，也不要太慢)
