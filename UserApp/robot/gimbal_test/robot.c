@@ -365,6 +365,7 @@ void RobotTask() {
   RobotCMDTask();
   GimbalTask();
   ShootTask();
+  HAL_GPIO_WritePin(GPIOC, GPIO_PIN_8, GPIO_PIN_SET);
 #endif
 
 #if defined(ONE_BOARD) || defined(CHASSIS_BOARD)

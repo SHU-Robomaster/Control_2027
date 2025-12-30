@@ -123,18 +123,18 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                 {
                     .angle_PID =
                         {
-                            .Kp = 2.2f,
+                            .Kp = 3.0f,
                             .Ki = 0.0f,
                             .Kd = 0.0f,
-                            .DeadBand = 0.0f,
+                            .DeadBand = 0.0001f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
                             .IntegralLimit = 5.0f,
                             .MaxOut = 25.0f,
                         },
                     .speed_PID =
                         {
-                            .Kp = 2000.0f,
-                            .Ki = 100.0f,
+                            .Kp = -3500.0f,
+                            .Ki = -400.0f,
                             .Kd = 0.0f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
                             .IntegralLimit = 12000.0f,
@@ -148,8 +148,8 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                     .can_handle = &hcan1,
                     .tx_id = 6,
                 },
-            .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_REVERSE,
-            .controller_setting_init_config.feedback_reverse_flag = MOTOR_DIRECTION_REVERSE,
+            .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
+            .controller_setting_init_config.feedback_reverse_flag = MOTOR_DIRECTION_NORMAL,
         },
     .pitch_motor_config =
         {
@@ -157,8 +157,8 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                 {
                     .angle_PID =
                         {
-                            .DeadBand = 0.0f,
-                            .Kp = 1.5f,
+                            .DeadBand = 0.0001f,
+                            .Kp = 2.2f,
                             .Ki = 0.0f,
                             .Kd = 0.0f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
@@ -167,8 +167,8 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                         },
                     .speed_PID =
                         {
-                            .Kp = 2000.0f,
-                            .Ki = 50.0f,
+                            .Kp = -3000.0f,
+                            .Ki = -300.0f,
                             .Kd = 0.0f,
                             .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
                             .IntegralLimit = 12000.0f,
@@ -181,8 +181,8 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                     .can_handle = &hcan1,
                     .tx_id = 2,
                 },
-            .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_REVERSE,
-            .controller_setting_init_config.feedback_reverse_flag = MOTOR_DIRECTION_REVERSE,
+            .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
+            .controller_setting_init_config.feedback_reverse_flag = MOTOR_DIRECTION_NORMAL,
         },
     .imu_init_config = {.flag = 1, .scale = {1.0f, 1.0f, 1.0f}, .Yaw = 0.0f, .Pitch = 0.0f, .Roll = 0.0f}};
 
@@ -226,8 +226,8 @@ static Shoot_Init_Config_s shoot_init_config = {
             .loader_direction = 1,                    // 拨盘旋转方向,1为正向，-1为反向
             .friction_num = 2,                        // 摩擦轮数量
             .friction_speed = 37000.0f,               // 摩擦轮速度
-            .friction_coefficients = {1.15f, -1.0f},  // 摩擦轮速度比例系数
-            .deadtime_burstfire = 400,
+            .friction_coefficients = {1.0f, -1.0f},  // 摩擦轮速度比例系数
+            .deadtime_burstfire = 80,
             .deadtime_onebullet = 500,
             .target_speed = 0.0f,
             .bullet_speed_adjustment = 10.0f,
