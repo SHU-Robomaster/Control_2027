@@ -46,7 +46,7 @@ typedef struct {
   float target_ecd;     // 当前目标位置
   float spin_lock_angle; // 记录要锁定的那个角度
   bool  spin_is_locked;  // 当前是否处于锁定状态
-
+  bool is_first_loop;
 } HighSpeedInstance;
 
 typedef struct {

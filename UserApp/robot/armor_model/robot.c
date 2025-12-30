@@ -45,6 +45,12 @@ void RobotInit(void) {
   robot->current_mode = MODE_HS_DEBUG;
   hs->is_calibrated = false;
   hs->cali_step = CALI_START;
+
+  // 标记这是第一次运行
+  hs->is_first_loop = true;
+
+  // 初始化时不要给固定目标值，或者给0也没关系，因为后面会被覆盖
+  hs->spin_lock_angle = 0.0f;
 }
 
 /* ================= 1. 调试模式 (Debug) ================= */
@@ -156,6 +162,29 @@ void HighSpeedAutoHandler(void) {
 
 void RobotTask(void) {
   if (hs->spin_motor != NULL) {
+    if (hs->is_first_loop) {
+      // 1. 检查电机是否已经回传了数据 (msg_cnt > 0 说明收到了CAN包)
+      // 如果还没收到数据，千万别赋值，否则读到的是 0，又会乱转
+      if (hs->spin_motor->motor_can_instance->rx_id != 0 && hs->spin_motor->measure.ecd != 0) {
+
+        // 2. 将当前的“实际总角度”赋值给“锁定目标”
+        hs->spin_lock_angle = hs->spin_motor->measure.total_angle;
+
+        // 3. 将当前的“实际总角度”赋值给 PID 内部的 Ref (防止积分器在 0 处积累)
+        hs->spin_motor->motor_controller.pid_ref = hs->spin_motor->measure.total_angle;
+
+        // 4. 标记初始化完成，以后不再执行这段
+        hs->is_first_loop = false;
+
+        // 5. 顺便把锁定位也置为 true，让它默认就是锁住当前姿态
+        hs->spin_is_locked = true;
+      } else {
+        // 如果还没收到电机数据，就直接 return，不要执行后面的 PID 计算
+        // 等下一轮循环再来看
+        DJIMotorTask();
+        return;
+      }
+    }
     // 读取左侧拨杆状态 (switch_left)
     if (switch_is_mid(rc_data->rc.switch_left)) {
       // ===========================
