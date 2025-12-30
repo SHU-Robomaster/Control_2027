@@ -23,7 +23,10 @@ static Gimbal_Ctrl_Cmd_s* gimbal_ctrl_cmd;  // 声明但不初始化
 GimbalInstance* GimbalInit(Gimbal_Init_Config_s* gimbal_init_config) {
   GimbalInstance* gimbal_instance = (GimbalInstance*)zmalloc(sizeof(GimbalInstance));
   gimbal_instance->gimbal_IMU_data = INS_Init(&gimbal_init_config->imu_init_config);  // IMU先初始化,获取姿态数据指针赋给yaw电机的其他数据来源
-
+  gimbal_instance->gimbal_external_imu = ExternalIMUInit(
+    gimbal_init_config->external_imu.can_id,
+    gimbal_init_config->external_imu.mst_id,
+    gimbal_init_config->external_imu.can_handle);
   // YAW控制器参数配置
   gimbal_init_config->yaw_motor_config.controller_param_init_config.other_angle_feedback_ptr =
       &gimbal_instance->gimbal_IMU_data->YawTotalAngle;

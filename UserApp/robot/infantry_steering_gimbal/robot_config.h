@@ -54,54 +54,60 @@ static Gimbal_Init_Config_s gimbal_init_config = {
                 },
             .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
         },
-  .pitch_motor_config =
-        {
-            .controller_param_init_config =
-                {
-                    .angle_PID =
-                        {
-                            .Kp = 0.7f,  // 1
-                            .Ki = 0.00f,
-                            .Kd = 0.00f,
-                            .MaxOut = 20.0f,  //25
-                            .DeadBand = 0.01f,
-                            .Improve = PID_Integral_Limit,
-                            .IntegralLimit = 0.0f,  //5
-                        },
-                    .speed_PID =
-                        {
-                            .Kp = 1.5f,  // 0.5
-                            .Ki = 0.0f,  // 0.1
-                            .Kd = 0.00f,
-                            .MaxOut = 11.0f,  //8
-                            .DeadBand = 0.01f,
-                            .Improve = PID_Integral_Limit,
-                            .IntegralLimit = 0.5f,
-                        },
-                },
-            .controller_setting_init_config =
-                {
-                    .outer_loop_type = ANGLE_LOOP,
-                    .close_loop_type = ANGLE_LOOP | SPEED_LOOP,
-                    .angle_feedback_source = OTHER_FEED,
-                    .speed_feedback_source = OTHER_FEED,
-                    .motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
-                    .feedback_reverse_flag = FEEDBACK_DIRECTION_NORMAL,
-                },
-            .motor_type = J4310,
-            .can_init_config =
-                {
-                    .can_handle = &hcan2,
-                    .tx_id = 0x01,      //0x01
-                    .rx_id = 0x206,     //0x206
-                },
-        },
+  // .pitch_motor_config =
+  //       {
+  //           .controller_param_init_config =
+  //               {
+  //                   .angle_PID =
+  //                       {
+  //                           .Kp = 0.7f,  // 1
+  //                           .Ki = 0.00f,
+  //                           .Kd = 0.00f,
+  //                           .MaxOut = 20.0f,  //25
+  //                           .DeadBand = 0.01f,
+  //                           .Improve = PID_Integral_Limit,
+  //                           .IntegralLimit = 0.0f,  //5
+  //                       },
+  //                   .speed_PID =
+  //                       {
+  //                           .Kp = 1.5f,  // 0.5
+  //                           .Ki = 0.0f,  // 0.1
+  //                           .Kd = 0.00f,
+  //                           .MaxOut = 11.0f,  //8
+  //                           .DeadBand = 0.01f,
+  //                           .Improve = PID_Integral_Limit,
+  //                           .IntegralLimit = 0.5f,
+  //                       },
+  //               },
+  //           .controller_setting_init_config =
+  //               {
+  //                   .outer_loop_type = ANGLE_LOOP,
+  //                   .close_loop_type = ANGLE_LOOP | SPEED_LOOP,
+  //                   .angle_feedback_source = OTHER_FEED,
+  //                   .speed_feedback_source = OTHER_FEED,
+  //                   .motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
+  //                   .feedback_reverse_flag = FEEDBACK_DIRECTION_NORMAL,
+  //               },
+  //           .motor_type = J4310,
+  //           .can_init_config =
+  //               {
+  //                   .can_handle = &hcan2,
+  //                   .tx_id = 0x01,      //0x01
+  //                   .rx_id = 0x206,     //0x206
+  //               },
+  //       },
   .imu_init_config = {
       .flag = 1,
       .scale = {1.0f, 1.0f, 1.0f},
       .Yaw = 0.0f,
       .Pitch = 0.0f,
       .Roll = 0.0f
+    },
+  .external_imu=
+    {
+      .can_id=0x01,
+      .mst_id=0x11,
+      .can_handle = &hcan2,
     }
 };
 
