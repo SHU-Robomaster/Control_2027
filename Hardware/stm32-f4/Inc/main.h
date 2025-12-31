@@ -86,6 +86,7 @@ void Error_Handler(void);
 #define SERVO_GPIO_Port GPIOE
 #define GYRO_CS_Pin GPIO_PIN_0
 #define GYRO_CS_GPIO_Port GPIOB
+#define IMU_INT_Pin GPIO_PIN_0
 
 /* USER CODE BEGIN Private defines */
 

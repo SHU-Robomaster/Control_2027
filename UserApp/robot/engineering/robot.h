@@ -5,7 +5,6 @@
 #include "gantry.h"
 #include "remote_control.h"
 // #include "rm_referee.h"
-#include "ins_task.h"
 #include "super_cap.h"
 // todo: add vision_module
 
@@ -16,7 +15,6 @@ typedef enum {
 
 typedef struct {
   Robot_Mode_e robot_mode;       // 机器人整体工作状态
-  INS_t* ins_data;
   RC_ctrl_t *rc_data;               // 遥控器数据,初始化时返回
   // referee_info_t* referee_data;     // 用于获取裁判系统的数据
   SuperCapInstance* super_cap;

@@ -4,5 +4,7 @@
     <file url="file://$PROJECT_DIR$/Bsp/fdcan/bsp_fdcan.c" charset="UTF-8" />
     <file url="file://$PROJECT_DIR$/Bsp/flash/bsp_flash.c" charset="GBK" />
     <file url="file://$PROJECT_DIR$/Modules/algorithm/user_lib/user_lib.h" charset="UTF-8" />
+    <file url="file://$PROJECT_DIR$/Modules/srm_imu/AHRS/Inc/AHRS.h" charset="GBK" />
+    <file url="file://$PROJECT_DIR$/Modules/srm_imu/AHRS/Src/bsp_spi.c" charset="GBK" />
   </component>
 </project>

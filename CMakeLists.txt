@@ -21,15 +21,15 @@ project(control-2026 C ASM)
 set(CMAKE_BUILD_TYPE ${buildType}) # Debug Release RelWithDebInfo MinSizeRel
 
 #set(MCU_TYPE "stm32-f4")
-set(MCU_TYPE "stm32-h7")
+set(MCU_TYPE "stm32-f4")
 
 #set(ROBOT_TYPE "steering_infantry_gimbal")
 #set(ROBOT_TYPE "sentry_mecanum")
-set(ROBOT_TYPE "engineering")
+#set(ROBOT_TYPE "engineering")
 #set(ROBOT_TYPE "infantry_wheel_legged")
 #set(ROBOT_TYPE "infantry_wheel_legged_demo")
 #set(ROBOT_TYPE "hero_mecanum")
-#set(ROBOT_TYPE "infantry_steering")
+set(ROBOT_TYPE "infantry_steering")
 #set(ROBOT_TYPE "infantry_mecanum")
 #set(ROBOT_TYPE "dart")
 #set(ROBOT_TYPE "debug")
@@ -62,6 +62,9 @@ function(include_sub_directories_recursively root_dir)
 endfunction()
 
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE})
+# 添加 FreeRTOS 头文件路径
+include_directories(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/include)
+include_directories(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F)
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Bsp)
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Modules)
 include_directories(${CMAKE_SOURCE_DIR}/UserApp)
@@ -71,6 +74,9 @@ file(GLOB_RECURSE SOURCES
         "Bsp/*.c"
         "Modules/*.c"
         "UserApp/os_task.c"
+        "Modules/srm_imu/AHRS/*.lib"
+        "Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/*.c"
+        "Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F/*.c"
 )
 
 include(${CMAKE_SOURCE_DIR}/UserApp/robot/${ROBOT_TYPE}/robot.cmake)
@@ -95,8 +101,11 @@ set_source_files_properties(${ASM_SOURCES} PROPERTIES COMPILE_FLAGS "-x assemble
 
 # build binary and hex file
 add_executable(${PROJECT_NAME}.elf ${SOURCES} ${ASM_SOURCES} ${LINKER_SCRIPT})
-target_link_libraries(${PROJECT_NAME}.elf ${DSP_NAME} m) # link DSP lib and math lib
-
+target_link_libraries(${PROJECT_NAME}.elf
+        ${DSP_NAME}
+        m
+        ${CMAKE_SOURCE_DIR}/Modules/srm_imu/AHRS/ahrs.lib  # 指定完整的库文件路径
+)
 add_custom_command(
         TARGET ${PROJECT_NAME}.elf POST_BUILD
         COMMAND ${CMAKE_OBJCOPY} -Oihex $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.hex

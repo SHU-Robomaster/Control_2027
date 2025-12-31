@@ -19,9 +19,9 @@
 #include "buzzer.h"
 #include "daemon.h"
 #include "dmmotor.h"
-#include "ins_task.h"
 #include "master_process.h"
 #include "motor_task.h"
+#include "imu_task.h"
 // #include "referee_task.h"
 #include "robot.h"
 // module
@@ -34,6 +34,7 @@ osThreadId motorTaskHandle;
 osThreadId daemonTaskHandle;
 osThreadId robotTaskHandle;
 osThreadId uiTaskHandle;
+osThreadId IMU_TaskHandle;
 
 /**
  * @brief 初始化RTOS任务,所有持续运行的任务都在这里初始化
@@ -48,6 +49,8 @@ void OSTaskInit() {
   BSPInit();
 
   // 由于是阻塞读取传感器,为姿态解算设置较高优先级,确保以1khz的频率执行
+  osThreadDef(IMU_Task, Start_IMU_Task, osPriorityRealtime, 0, 128);
+  IMU_TaskHandle = osThreadCreate(osThread(IMU_Task), NULL);
   // 后续修改为读取传感器数据准备好的中断处理
   osThreadDef(motortask, StartMOTORTASK, osPriorityBelowNormal, 0, 256);
   motorTaskHandle = osThreadCreate(osThread(motortask), NULL);
