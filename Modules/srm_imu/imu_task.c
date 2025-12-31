@@ -100,8 +100,8 @@ static PID_Init_Config_s imu_temp_pid_config = {
     .IntegralLimit = 1500.0f,
     .MaxOut = 2500.0f,
     .Kd = 0.0f,
-    .Ki = 20.0f,
-    .Kp = 1500.0f,
+    .Ki = 0.0f,
+    .Kp = 0.0f,
 };
 static const float timing_time = 0.001f; // tast run time , unit s.任务运行的时间 单位 s
 

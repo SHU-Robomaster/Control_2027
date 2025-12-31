@@ -62,21 +62,35 @@ function(include_sub_directories_recursively root_dir)
 endfunction()
 
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE})
-# 添加 FreeRTOS 头文件路径
-include_directories(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/include)
-include_directories(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F)
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Bsp)
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Modules)
 include_directories(${CMAKE_SOURCE_DIR}/UserApp)
 
-file(GLOB_RECURSE SOURCES
+# 添加AHRS头文件路径
+include_directories(${CMAKE_SOURCE_DIR}/Modules/srm_imu/AHRS/Inc)
+
+# 添加FreeRTOS头文件路径
+include_directories(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/include)
+include_directories(${CMAKE_SOURCE_DIR}/Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F)
+
+# 收集主要源文件
+file(GLOB_RECURSE MAIN_SOURCES
         "Hardware/${MCU_TYPE}/*.c"
         "Bsp/*.c"
         "Modules/*.c"
         "UserApp/os_task.c"
-        "Modules/srm_imu/AHRS/*.lib"
-        "Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/*.c"
-        "Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F/*.c"
+)
+
+# 添加FreeRTOS源文件
+file(GLOB_RECURSE FREERTOS_SOURCES
+    "Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/*.c"
+    "Hardware/${MCU_TYPE}/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F/*.c"
+)
+
+# 将所有源文件合并
+set(SOURCES 
+    ${MAIN_SOURCES}
+    ${FREERTOS_SOURCES}
 )
 
 include(${CMAKE_SOURCE_DIR}/UserApp/robot/${ROBOT_TYPE}/robot.cmake)
@@ -101,15 +115,10 @@ set_source_files_properties(${ASM_SOURCES} PROPERTIES COMPILE_FLAGS "-x assemble
 
 # build binary and hex file
 add_executable(${PROJECT_NAME}.elf ${SOURCES} ${ASM_SOURCES} ${LINKER_SCRIPT})
-target_link_libraries(${PROJECT_NAME}.elf
-        ${DSP_NAME}
-        m
-        ${CMAKE_SOURCE_DIR}/Modules/srm_imu/AHRS/ahrs.lib  # 指定完整的库文件路径
-)
-add_custom_command(
-        TARGET ${PROJECT_NAME}.elf POST_BUILD
-        COMMAND ${CMAKE_OBJCOPY} -Oihex $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.hex
-        COMMAND ${CMAKE_OBJCOPY} -Obinary $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.bin
-        COMMENT "Building hex & bin file...\nEXCUTABLE SIZE:"
-        COMMAND ${SIZE} ${PROJECT_NAME}.elf
+target_link_libraries(${PROJECT_NAME}.elf 
+    ${DSP_NAME} 
+    m 
+    "-Wl,--start-group" 
+    ${CMAKE_SOURCE_DIR}/Modules/srm_imu/AHRS/AHRS.lib
+    "-Wl,--end-group"
 )
