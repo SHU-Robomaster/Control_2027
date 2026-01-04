@@ -148,7 +148,7 @@ INS_t *INS_Init(IMU_Init_Config_s *imu_init_config) {
   IMU_Param.scale[X] = 1;
   IMU_Param.scale[Y] = 1;
   IMU_Param.scale[Z] = 1;
-  IMU_Param.Yaw = 0;
+  IMU_Param.Yaw = -90.0f;
   IMU_Param.Pitch = 0;
   IMU_Param.Roll = 0;
   IMU_Param.flag = 1;
@@ -386,6 +386,7 @@ uint8_t INS_GetAttitude(attitude_t *attitude) {
   }
 
   // 复制姿态数据
+  // attitude->Gyro[1] = -INS.Gyro[1];
   attitude->Yaw = INS.Yaw;
   attitude->Pitch = INS.Pitch;
   attitude->Roll = INS.Roll;

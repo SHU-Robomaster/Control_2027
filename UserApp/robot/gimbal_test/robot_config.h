@@ -41,81 +41,6 @@
 #define GYRO2GIMBAL_DIR_PITCH 1  // 陀螺仪数据相较于云台的pitch的方向,1为相同,-1为相反
 #define GYRO2GIMBAL_DIR_ROLL 1   // 陀螺仪数据相较于云台的roll的方向,1为相同,-1为相反
 
-// 轮电机参数模板，追求响应一致，所以参数一样的，只有id有所区别
-#define WHEEL_MOTOR_CONFIG(handle, id)                                                                         \
-  ((Motor_Init_Config_s){                                                                                      \
-      .can_init_config =                                                                                       \
-          {                                                                                                    \
-              .can_handle = handle,                                                                            \
-              .tx_id = id,                                                                                     \
-          },                                                                                                   \
-      .controller_param_init_config =                                                                          \
-          {                                                                                                    \
-              .speed_PID =                                                                                     \
-                  {                                                                                            \
-                      .Kp = 2,                                                                                 \
-                      .Ki = 0,                                                                                 \
-                      .Kd = 0,                                                                                 \
-                      .IntegralLimit = 3000,                                                                   \
-                      .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement, \
-                      .MaxOut = 12000,                                                                         \
-                  },                                                                                           \
-              .current_PID =                                                                                   \
-                  {                                                                                            \
-                      .Kp = 0,                                                                                 \
-                      .Ki = 0,                                                                                 \
-                      .Kd = 0,                                                                                 \
-                      .IntegralLimit = 3000,                                                                   \
-                      .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement, \
-                      .MaxOut = 15000,                                                                         \
-                  },                                                                                           \
-          },                                                                                                   \
-      .controller_setting_init_config =                                                                        \
-          {                                                                                                    \
-              .angle_feedback_source = MOTOR_FEED,                                                             \
-              .speed_feedback_source = MOTOR_FEED,                                                             \
-              .outer_loop_type = SPEED_LOOP,                                                                   \
-              .close_loop_type = SPEED_LOOP,                                                                   \
-              .motor_reverse_flag = MOTOR_DIRECTION_REVERSE,                                                   \
-          },                                                                                                   \
-      .motor_type = M3508,                                                                                     \
-  })
-
-static Chassis_Init_Config_s chassis_init_config = {
-    .chassis_param =
-        {
-            // 机器人底盘修改的参数,单位为mm(毫米)
-            .wheel_base = 350.0f,            // 纵向轴距(前进后退方向)
-            .track_width = 300.0f,           // 横向轮距(左右平移方向)
-            .center_gimbal_offset_x = 0.0f,  // 云台旋转中心距底盘几何中心的距离,前后方向,云台位于正中心时默认设为0
-            .center_gimbal_offset_y = 0.0f,  // 云台旋转中心距底盘几何中心的距离,左右方向,云台位于正中心时默认设为0
-            .wheel_radius = 60.0f,           // 轮子半径
-            .wheel_reduction_ratio = 19.0f,  // 电机减速比,因为编码器量测的是转子的速度而不是输出轴的速度故需进行转换
-                                             // 3508功率模型参数
-            .power_param.k0 = 0.7441993412640775f,
-            .power_param.k1 = 0.006444284468539646f,
-            .power_param.k2 = 0.0001423857226262331f,
-            .power_param.k3 = 0.015644430204543864f,
-            .power_param.k4 = 0.1580143850678086f,
-            .power_param.k5 = 2.896721772539512e-05f,
-        },
-    .wheel_motor_config[0] = WHEEL_MOTOR_CONFIG(&hcan2, 1),
-    .wheel_motor_config[1] = WHEEL_MOTOR_CONFIG(&hcan2, 4),
-    .wheel_motor_config[2] = WHEEL_MOTOR_CONFIG(&hcan2, 2),
-    .wheel_motor_config[3] = WHEEL_MOTOR_CONFIG(&hcan2, 3),
-    // 跟随PID
-    .follow_pid =
-        {
-            .Kp = -200.0f,
-            .Ki = 0.0f,
-            .Kd = 0.0f,
-            .IntegralLimit = 1000.0f,
-            .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,
-            .MaxOut = 20000.0f,
-        },
-
-};
-
 static Gimbal_Init_Config_s gimbal_init_config = {
     .yaw_motor_config =
         {
@@ -178,13 +103,13 @@ static Gimbal_Init_Config_s gimbal_init_config = {
             .motor_type = GM6020,
             .can_init_config =
                 {
-                    .can_handle = &hcan1,
+                    .can_handle = &hcan2,
                     .tx_id = 2,
                 },
             .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
             .controller_setting_init_config.feedback_reverse_flag = MOTOR_DIRECTION_NORMAL,
         },
-    .imu_init_config = {.flag = 1, .scale = {1.0f, 1.0f, 1.0f}, .Yaw = 0.0f, .Pitch = 0.0f, .Roll = 0.0f}};
+    .imu_init_config = {.flag = 1, .scale = {1.0f, 1.0f, 1.0f}, .Yaw = 90.0f, .Pitch = 0.0f, .Roll = 0.0f}};
 
 #define FRICTION_MOTOR_CONFIG(handle, id, direction1, direction2) \
   ((Motor_Init_Config_s){                                         \
@@ -220,20 +145,20 @@ static Gimbal_Init_Config_s gimbal_init_config = {
 static Shoot_Init_Config_s shoot_init_config = {
     .shoot_param =
         {
-            .one_bullet_delta_angle = 36.0f,          // 发射一发弹丸拨盘转动的距离,由机械设计图纸给出
-            .reduction_ratio_loader = 90.0f,          // M2006拨盘电机的减速比
-            .num_per_circle = 10,                     // 拨盘一圈的装载量
-            .loader_direction = 1,                    // 拨盘旋转方向,1为正向，-1为反向
-            .friction_num = 2,                        // 摩擦轮数量
-            .friction_speed = 37000.0f,               // 摩擦轮速度
+            .one_bullet_delta_angle = 36.0f,         // 发射一发弹丸拨盘转动的距离,由机械设计图纸给出
+            .reduction_ratio_loader = 90.0f,         // M2006拨盘电机的减速比
+            .num_per_circle = 10,                    // 拨盘一圈的装载量
+            .loader_direction = 1,                   // 拨盘旋转方向,1为正向，-1为反向
+            .friction_num = 2,                       // 摩擦轮数量
+            .friction_speed = 37000.0f,              // 摩擦轮速度
             .friction_coefficients = {1.0f, -1.0f},  // 摩擦轮速度比例系数
             .deadtime_burstfire = 80,
             .deadtime_onebullet = 500,
             .target_speed = 0.0f,
             .bullet_speed_adjustment = 10.0f,
         },
-    .friction_motor_config[0] = FRICTION_MOTOR_CONFIG(&hcan1, 4, MOTOR_DIRECTION_NORMAL, MOTOR_DIRECTION_NORMAL),
-    .friction_motor_config[1] = FRICTION_MOTOR_CONFIG(&hcan1, 5, MOTOR_DIRECTION_NORMAL, MOTOR_DIRECTION_NORMAL),
+    .friction_motor_config[0] = FRICTION_MOTOR_CONFIG(&hcan2, 4, MOTOR_DIRECTION_NORMAL, MOTOR_DIRECTION_NORMAL),
+    .friction_motor_config[1] = FRICTION_MOTOR_CONFIG(&hcan2, 5, MOTOR_DIRECTION_NORMAL, MOTOR_DIRECTION_NORMAL),
 
     .loader_motor_config =
         {
