@@ -1,12 +1,12 @@
 #include "robot.h"
 
+#include "bsp_gpio.h"
 #include "general_def.h"
 #include "master_process.h"
 #include "robot_config.h"
 #include "user_lib.h"
 
 static RobotInstance *robot;
-
 /* 私有函数计算的中介变量,设为静态避免参数传递的开销 */
 static Chassis_Ctrl_Cmd_s *chassis_ctrl_cmd;
 static Gimbal_Ctrl_Cmd_s *gimbal_ctrl_cmd;
@@ -189,14 +189,17 @@ if (gimbal_ctrl_cmd->gimbal_mode == GIMBAL_ON)
   switch (rc_data[TEMP].mouse.press_l % 2)        // 左键发射
   {
   case 0:
-      shoot_ctrl_cmd->load_mode=LOAD_STOP;
-      trigger_time = DWT_GetTimeline_s();
+      if (!switch_is_up(rc_data[TEMP].rc.switch_left))
+      {
+        shoot_ctrl_cmd->load_mode=LOAD_STOP;
+        trigger_time = DWT_GetTimeline_s();
+      }
       break;
   default:
     switch (rc_data[TEMP].key_count[KEY_PRESS][Key_E] % 2)  // E键设置发射模式
     {
       case 0:                                              //单发+长按连发
-        if (shoot_ctrl_cmd->friction_mode==FRICTION_ON)   //需预先开启摩擦轮，F键
+        if (shoot_ctrl_cmd->friction_mode==FRICTION_ON&&(vision_recv_data->shoot_receive.fire_flag||rc_data[TEMP].mouse.press_r % 2==0))   //需预先开启摩擦轮
         {
             shoot_ctrl_cmd->load_mode=LOAD_1_BULLET;
           if (DWT_GetTimeline_s() - trigger_time > 1.0f)  //长按检测，1秒
@@ -222,10 +225,10 @@ if (gimbal_ctrl_cmd->gimbal_mode == GIMBAL_ON)
       chassis_ctrl_cmd->chassis_speed_buff = 20000;
       break;
     case 2:
-      chassis_ctrl_cmd->chassis_speed_buff = 40000;
+      chassis_ctrl_cmd->chassis_speed_buff = 30000;
       break;
     default:
-      chassis_ctrl_cmd->chassis_speed_buff = 80000;
+      chassis_ctrl_cmd->chassis_speed_buff = 40000;
       break;
   }
   // switch (rc_data[TEMP].key_count[KEY_PRESS][Key_Q]%2) //新增Q自旋开启
@@ -265,7 +268,7 @@ if (gimbal_ctrl_cmd->gimbal_mode == GIMBAL_ON)
  */
 static void EmergencyHandler() {
   // 两switch都在下断电
-    if ((switch_is_down(rc_data[TEMP].rc.switch_right) && switch_is_down(rc_data[TEMP].rc.switch_left))||!RemoteControlIsOnline())  // 全部失能
+    if ((switch_is_down(rc_data[TEMP].rc.switch_right) && switch_is_down(rc_data[TEMP].rc.switch_left))||switch_is_off(rc_data[TEMP].rc.switch_left)||switch_is_off(rc_data[TEMP].rc.switch_right))  // 全部失能
     {
       robot->robot_mode = ROBOT_POWER_ON;
       gimbal_ctrl_cmd->gimbal_mode = GIMBAL_POWER_OFF;
@@ -279,7 +282,7 @@ static void EmergencyHandler() {
     } else {
       LOGINFO("[CMD] reinstate, robot ready");
     }
-    if (switch_is_down(rc_data[TEMP].rc.switch_right)||!RemoteControlIsOnline())  // 底盘失能
+    if (switch_is_down(rc_data[TEMP].rc.switch_right)||switch_is_off(rc_data[TEMP].rc.switch_right))  // 底盘失能
     {
       chassis_ctrl_cmd->chassis_mode = CHASSIS_POWER_OFF;
     }
@@ -287,7 +290,7 @@ static void EmergencyHandler() {
       {
     gimbal_ctrl_cmd->gimbal_mode=GIMBAL_ON;
       }
-    if (switch_is_down(rc_data[TEMP].rc.switch_left)||!RemoteControlIsOnline())  // 发射失能
+    if (switch_is_down(rc_data[TEMP].rc.switch_left)||switch_is_off(rc_data[TEMP].rc.switch_left))  // 发射失能
     {
       shoot_ctrl_cmd->shoot_mode = SHOOT_OFF;
       shoot_ctrl_cmd->friction_mode = FRICTION_OFF;
@@ -302,7 +305,6 @@ static void EmergencyHandler() {
   }
 void RobotInit() {
   robot = (RobotInstance *)zmalloc(sizeof(RobotInstance));
-
 #ifdef STM32F407xx
   robot->rc_data = RemoteControlInit(&huart3);  // 修改为对应串口,注意如果是自研板dbus协议串口需选用添加了反相器的那个
 #elifdef STM32H723XX
@@ -336,6 +338,11 @@ void RobotInit() {
 /* 机器人核心控制任务,200Hz频率运行(必须高于视觉发送频率) */
 void RobotCMDTask() {
   // 根据gimbal的反馈值计算云台和底盘正方向的夹角,不需要传参,通过static私有变量完成
+  // if ((int)DWT_GetTimeline_ms()%500==0)
+  // {
+  // robot->gimbal->gimbal_ctrl_cmd.pitch=30;
+  // robot->gimbal->gimbal_ctrl_cmd.yaw=0;
+  //}
   CalcOffsetAngle();
   RemoteControlSet();
   MouseKeySet();
@@ -354,6 +361,4 @@ void RobotTask() {
   ChassisTask();
 #endif
 
-  // 正确的赋值方式 - 直接赋值指针值
-  // robot->shoot->friction_motor[1];
 }

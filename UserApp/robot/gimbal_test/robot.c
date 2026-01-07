@@ -38,6 +38,7 @@ uint8_t has_non_zero_data(const Vision_Receive_s *data) {
   // 简化逻辑：只要任意字段非零，返回1；否则返回0
   return (data->gimbal_receive.pitch != 0) || (data->gimbal_receive.yaw != 0) || (data->shoot_receive.fire_flag != 0);
 }
+
 static void CalcOffsetAngle() {
   angle = (uint16_t)robot->gimbal->yaw_motor->measure.angle_single_round;
   float delta = YAW_ALIGN_ANGLE - angle;

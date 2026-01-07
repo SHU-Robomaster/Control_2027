@@ -109,7 +109,9 @@ static Gimbal_Init_Config_s gimbal_init_config = {
             .controller_setting_init_config.motor_reverse_flag = MOTOR_DIRECTION_NORMAL,
             .controller_setting_init_config.feedback_reverse_flag = MOTOR_DIRECTION_NORMAL,
         },
-    .imu_init_config = {.flag = 1, .scale = {1.0f, 1.0f, 1.0f}, .Yaw = 90.0f, .Pitch = 0.0f, .Roll = 0.0f}};
+    .imu_init_config = {.flag = 1, .scale = {1.0f, 1.0f, 1.0f}, .Yaw = 0.0f, .Pitch = 0.0f, .Roll = 0.0f},
+    .hi05_uart_handle = &huart1,
+};
 
 #define FRICTION_MOTOR_CONFIG(handle, id, direction1, direction2) \
   ((Motor_Init_Config_s){                                         \

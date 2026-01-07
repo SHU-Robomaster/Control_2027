@@ -386,7 +386,6 @@ uint8_t INS_GetAttitude(attitude_t *attitude) {
   }
 
   // 复制姿态数据
-  // attitude->Gyro[1] = -INS.Gyro[1];
   attitude->Yaw = INS.Yaw;
   attitude->Pitch = INS.Pitch;
   attitude->Roll = INS.Roll;
