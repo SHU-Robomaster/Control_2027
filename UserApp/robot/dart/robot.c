@@ -495,13 +495,13 @@ void DartAutoFireHandler(void) {
           DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
           DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_right_target);
 
-          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_top_target) < 500.0f) &&
-                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 50.0f);
-          bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_right_target) < 500.0f) &&
-                                        (abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
+          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_top_target) < 250.0f) &&
+                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 125.0f);
+          //bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_right_target) < 250.0f) &&
+                                        //(abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
           uint32_t elapsed_time = HAL_GetTick() - step_start_time;
 
-          if (elapsed_time > 200 && vertical_in_position && horizontal_in_position) {
+          if (elapsed_time > 200 && vertical_in_position) {
             step_completed = true;
             step_start_time = 0;
             pause_timer = HAL_GetTick();
@@ -511,10 +511,10 @@ void DartAutoFireHandler(void) {
         break;
 
       case PUSH_UP_RIGHT_PAUSE:  // 右上停
-        DJIMotorOuterLoop(dart->vertical_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->vertical_pushrod, 0);
-        DJIMotorOuterLoop(dart->horizontal_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->horizontal_pushrod, 0);
+        DJIMotorOuterLoop(dart->vertical_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->vertical_pushrod, vert_top_target);
+        DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_right_target);
 
         if (pause_timer == 0) pause_timer = HAL_GetTick();
         if (HAL_GetTick() - pause_timer > 1000) {
@@ -536,14 +536,14 @@ void DartAutoFireHandler(void) {
           DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
           DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_right_target);
 
-          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 500.0f) &&
-                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 50.0f);
-          bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_right_target) < 500.0f) &&
-                                        (abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
+          bool vertical_in_position = (fabsf(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 250.0f) &&
+                                      (fabsf(dart->vertical_pushrod->measure.speed_aps) < 125.0f);
+          //bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_right_target) < 250.0f) &&
+                                        //(abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
 
           uint32_t elapsed_time = HAL_GetTick() - step_start_time;
 
-          if (elapsed_time > 200 && vertical_in_position && horizontal_in_position) {
+          if (elapsed_time > 200 && vertical_in_position) {
             step_completed = true;
             step_start_time = 0;
             pause_timer = HAL_GetTick();
@@ -553,10 +553,10 @@ void DartAutoFireHandler(void) {
         break;
 
       case PUSH_DOWN_RIGHT_PAUSE:  // 右下停
-        DJIMotorOuterLoop(dart->vertical_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->vertical_pushrod, 0);
-        DJIMotorOuterLoop(dart->horizontal_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->horizontal_pushrod, 0);
+        DJIMotorOuterLoop(dart->vertical_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->vertical_pushrod, vert_bottom_target);
+        DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_right_target);
 
         if (pause_timer == 0) pause_timer = HAL_GetTick();
         if (HAL_GetTick() - pause_timer > 1000) {
@@ -578,13 +578,13 @@ void DartAutoFireHandler(void) {
           DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
           DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_left_target);
 
-          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 750.0f) &&
-                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 50.0f);
-          bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_left_target) < 750.0f) &&
-                                        (abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
+          //bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 1000.0f) &&
+                                     // (abs(dart->vertical_pushrod->measure.speed_aps) < 120.0f);
+          bool horizontal_in_position = (fabsf(dart->horizontal_pushrod->measure.total_angle - hori_left_target) < 250.0f) &&
+                                        (fabsf(dart->horizontal_pushrod->measure.speed_aps) < 125.0f);
           uint32_t elapsed_time = HAL_GetTick() - step_start_time;
 
-          if (elapsed_time > 200 && vertical_in_position && horizontal_in_position) {
+          if (elapsed_time > 200 && horizontal_in_position) {
             step_completed = true;
             step_start_time = 0;
             pause_timer = HAL_GetTick();
@@ -594,10 +594,10 @@ void DartAutoFireHandler(void) {
         break;
 
       case PUSH_LEFT_PAUSE:  // 左停
-        DJIMotorOuterLoop(dart->vertical_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->vertical_pushrod, 0);
-        DJIMotorOuterLoop(dart->horizontal_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->horizontal_pushrod, 0);
+        DJIMotorOuterLoop(dart->vertical_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->vertical_pushrod, vert_bottom_target);
+        DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_left_target);
 
         if (pause_timer == 0) pause_timer = HAL_GetTick();
         if (HAL_GetTick() - pause_timer > 1000) {
@@ -619,14 +619,14 @@ void DartAutoFireHandler(void) {
           DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
           DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_left_target);
 
-          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_top_target) < 500.0f) &&
-                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 50.0f);
-          bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_left_target) < 500.0f) &&
-                                        (abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
+          bool vertical_in_position = (fabsf(dart->vertical_pushrod->measure.total_angle - vert_top_target) < 250.0f) &&
+                                      (fabsf(dart->vertical_pushrod->measure.speed_aps) < 125.0f);
+          //bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_left_target) < 250.0f) &&
+                                        //(abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
 
           uint32_t elapsed_time = HAL_GetTick() - step_start_time;
 
-          if (elapsed_time > 200 && vertical_in_position && horizontal_in_position) {
+          if (elapsed_time > 200 && vertical_in_position) {
             step_completed = true;
             step_start_time = 0;
             pause_timer = HAL_GetTick();
@@ -636,10 +636,10 @@ void DartAutoFireHandler(void) {
         break;
 
       case PUSH_UP_LEFT_PAUSE:  // 左上停
-        DJIMotorOuterLoop(dart->vertical_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->vertical_pushrod, 0);
-        DJIMotorOuterLoop(dart->horizontal_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->horizontal_pushrod, 0);
+        DJIMotorOuterLoop(dart->vertical_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->vertical_pushrod, vert_top_target);
+        DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_left_target);
 
         if (pause_timer == 0) pause_timer = HAL_GetTick();
         if (HAL_GetTick() - pause_timer > 1000) {
@@ -661,14 +661,14 @@ void DartAutoFireHandler(void) {
           DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
           DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_left_target);
 
-          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 500.0f) &&
-                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 50.0f);
-          bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_left_target) < 500.0f) &&
-                                        (abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
+          bool vertical_in_position = (fabsf(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 250.0f) &&
+                                      (fabsf(dart->vertical_pushrod->measure.speed_aps) < 125.0f);
+          //bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_left_target) < 250.0f) &&
+                                        //(abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
 
           uint32_t elapsed_time = HAL_GetTick() - step_start_time;
 
-          if (elapsed_time > 200 && vertical_in_position && horizontal_in_position) {
+          if (elapsed_time > 200 && vertical_in_position) {
             step_completed = true;
             step_start_time = 0;
             pause_timer = HAL_GetTick();
@@ -678,10 +678,10 @@ void DartAutoFireHandler(void) {
         break;
 
       case PUSH_DOWN_LEFT_PAUSE:  // 左下停
-        DJIMotorOuterLoop(dart->vertical_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->vertical_pushrod, 0);
-        DJIMotorOuterLoop(dart->horizontal_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->horizontal_pushrod, 0);
+        DJIMotorOuterLoop(dart->vertical_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->vertical_pushrod, vert_bottom_target);
+        DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_left_target);
 
         if (pause_timer == 0) pause_timer = HAL_GetTick();
         if (HAL_GetTick() - pause_timer > 1000) {
@@ -703,14 +703,14 @@ void DartAutoFireHandler(void) {
           DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
           DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_right_target);
 
-          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 750.0f) &&
-                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 50.0f);
-          bool horizontal_in_position = (abs(dart->horizontal_pushrod->measure.total_angle - hori_right_target) < 750.0f) &&
-                                        (abs(dart->horizontal_pushrod->measure.speed_aps) < 50.0f);
+//          bool vertical_in_position = (abs(dart->vertical_pushrod->measure.total_angle - vert_bottom_target) < 1000.0f) &&
+//                                      (abs(dart->vertical_pushrod->measure.speed_aps) < 100.0f);
+          bool horizontal_in_position = (fabsf(dart->horizontal_pushrod->measure.total_angle - hori_right_target) < 1000.0f) &&
+                                        (fabsf(dart->horizontal_pushrod->measure.speed_aps) < 125.0f);
 
           uint32_t elapsed_time = HAL_GetTick() - step_start_time;
 
-          if (elapsed_time > 200 && vertical_in_position && horizontal_in_position) {
+          if (elapsed_time > 200 && horizontal_in_position) {
             step_completed = true;
             step_start_time = 0;
             pause_timer = HAL_GetTick();
@@ -720,10 +720,10 @@ void DartAutoFireHandler(void) {
         break;
 
       case PUSH_RIGHT_PAUSE:  // 右移停
-        DJIMotorOuterLoop(dart->vertical_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->vertical_pushrod, 0);
-        DJIMotorOuterLoop(dart->horizontal_pushrod, SPEED_LOOP);
-        DJIMotorSetPIDRef(dart->horizontal_pushrod, 0);
+        DJIMotorOuterLoop(dart->vertical_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->vertical_pushrod, vert_bottom_target);
+        DJIMotorOuterLoop(dart->horizontal_pushrod, ANGLE_LOOP);
+        DJIMotorSetPIDRef(dart->horizontal_pushrod, hori_right_target);
 
         if (pause_timer == 0) pause_timer = HAL_GetTick();
         if (HAL_GetTick() - pause_timer > 1000) {

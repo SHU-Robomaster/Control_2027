@@ -18,7 +18,7 @@
 
 /* ================= 校准参数 ================= */
 #define CALI_SPEED           8000.0f         // 校准时的归位速度 (RPM/电流单位)
-#define CALI_BACK_OFFSET     10000.0f        // 竖直回退距离
+#define CALI_BACK_OFFSET     12000.0f        // 竖直回退距离
 #define HORI_BACK_OFFSET     200.0f          // 水平回退距离
 #define CALI_POS_THRESHOLD   200.0f          // 回退到位判断阈值
 #define CALI_SPEED_THRESHOLD 10.0f           // 速度判断阈值
@@ -32,8 +32,8 @@
 
 /* ================= 推杆参数 ================= */
 #define DART_PUSHROD_MAX_SPEED  30000.0f     // 推杆最大速度
-#define VERT_FIRE_OFFSET_DEG    650000.0f    // 垂直发射偏移量（编码器值）
-#define HORI_RELOAD_OFFSET_DEG  14700.0f     // 水平换弹偏移量（编码器值）
+#define VERT_FIRE_OFFSET_DEG    630000.0f    // 垂直发射偏移量（编码器值）
+#define HORI_RELOAD_OFFSET_DEG  14800.0f     // 水平换弹偏移量（编码器值）
 
 /* ================= 遥控器参数 ================= */
 #define RC_DEADZONE           50             // 摇杆死区
@@ -117,7 +117,7 @@
                       .Kp = 30.0f,                                                               \
                       .Ki = 0.0f,                                                                \
                       .Kd = 0.3f,                                                                \
-                      .MaxOut = 38000.0f,                                                        \
+                      .MaxOut = 25000.0f,                                                        \
                       .Improve = PID_Integral_Limit,                                             \
                   },                                                                             \
           },                                                                                     \
