@@ -190,7 +190,7 @@
 static Chassis_Init_Config_s chassis_init_config = {
     .chassis_param =
         {
-            .robot_weight = 4.1f,  // 机器人重量,单位为kg(千克)
+            .robot_mass = 4.1f,  // 机器人重量,单位为kg(千克)
         },
 
     // 通过设置电机输出/反馈方向，来使腿部控制镜像对称
