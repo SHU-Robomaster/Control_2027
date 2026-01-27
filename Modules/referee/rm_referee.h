@@ -5,6 +5,9 @@
 #include "referee_protocol.h"
 #include "bsp_usart.h"
 #include "FreeRTOS.h"
+#include "chassis.h"
+#include "gimbal.h"
+#include "shoot.h"
 
 extern uint8_t UI_Seq;
 
@@ -58,6 +61,30 @@ typedef struct
 	uint32_t Power_flag : 1;
 } Referee_Interactive_Flag_t;
 
+typedef struct {
+  float chassis_power_mx;
+} Chassis_Power_Data_s;
+
+// 交互信息结构体
+typedef struct {
+  Referee_Interactive_Flag_t Referee_Interactive_Flag;
+
+  // 当前模式
+  Chassis_Mode_e chassis_mode;
+  Gimbal_Mode_e gimbal_mode;
+  Shoot_Mode_e shoot_mode;
+  Friction_Mode_e friction_mode;
+  // lid_mode_e lid_mode;
+  Chassis_Power_Data_s Chassis_Power_Data;
+
+  // 上一次的模式，用于flag判断
+  Chassis_Mode_e chassis_last_mode;
+  Gimbal_Mode_e gimbal_last_mode;
+  Shoot_Mode_e shoot_last_mode;
+  Friction_Mode_e friction_last_mode;
+  // lid_mode_e lid_last_mode;
+  Chassis_Power_Data_s Chassis_last_Power_Data;
+} Referee_Interactive_info_t;
 
 #pragma pack()
 

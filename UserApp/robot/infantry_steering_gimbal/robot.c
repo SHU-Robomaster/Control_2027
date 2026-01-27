@@ -3,6 +3,8 @@
 #include "components/gimbal/gimbal_steering_infantry/gimbal.h"
 #include "general_def.h"
 #include "master_process.h"
+// #include "rm_referee.h"
+#include "referee_task.h"
 #include "robot_config.h"
 #include "user_lib.h"
 
@@ -354,7 +356,7 @@ void RobotInit() {
   rc_data_last = (RC_ctrl_t *)zmalloc(sizeof(RC_ctrl_t));
   *rc_data_last = *robot->rc_data;  // 记录上一次遥控器的状态
 
-  // robot->referee_data = RefereeInit(&huart6);  // 裁判系统初始化
+  robot->referee_data = RefereeInit(&huart6);  // 裁判系统初始化
 
   // robot->super_cap = SuperCapInit(&super_cap_config);
 
@@ -391,6 +393,8 @@ void RobotTask() {
   RobotCMDTask();
   GimbalTask();
   ShootTask();
+
+  //双板通信
   //Steering_CANCommSend(can_comm_instance, rc_data);
   transmit_data.value = rc_data->rc.rocker_l_;
   board_can_comm_data.tx_buff[0] = transmit_data.bytes[0];
@@ -415,6 +419,12 @@ void RobotTask() {
   board_can_comm_data.tx_buff[10] = rc_data->rc.switch_right;
 
   CANCommSend(can_comm_instance, board_can_comm_data.tx_buff);
+
+  // 更新UI数据
+  UpdateUIData(chassis_ctrl_cmd->chassis_mode,
+               gimbal_ctrl_cmd->gimbal_mode,
+               shoot_ctrl_cmd->shoot_mode,
+               shoot_ctrl_cmd->friction_mode);
 
 #endif
 

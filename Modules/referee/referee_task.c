@@ -18,6 +18,9 @@ static referee_info_t *referee_recv_info;            // 接收到的裁判系统
 uint8_t UI_Seq;                                      // 包序号，供整个referee文件使用
 // @todo 不应该使用全局变量
 
+// 添加共享数据变量
+static Referee_Interactive_info_t ui_shared_data = {0};
+
 /**
  * @brief  判断各种ID，选择客户端ID
  * @param  referee_info_t *referee_recv_info
@@ -95,4 +98,188 @@ void MyUIInit()
     // 能量条初始状态
     UILineDraw(&UI_Energy[2], "sd6", UI_Graph_ADD, 8, UI_Color_Pink, 30, 720, 160, 1020, 160);
     UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
+}
+
+/**
+ * @brief 检测UI相关数据的变化
+ */
+static void UIChangeCheck(Referee_Interactive_info_t *_Interactive_data)
+{
+    // 底盘模式变化
+    if (_Interactive_data->chassis_mode != _Interactive_data->chassis_last_mode)
+    {
+        _Interactive_data->Referee_Interactive_Flag.chassis_flag = 1;
+        _Interactive_data->chassis_last_mode = _Interactive_data->chassis_mode;
+    }
+
+    // 云台模式变化
+    if (_Interactive_data->gimbal_mode != _Interactive_data->gimbal_last_mode)
+    {
+        _Interactive_data->Referee_Interactive_Flag.gimbal_flag = 1;
+        _Interactive_data->gimbal_last_mode = _Interactive_data->gimbal_mode;
+    }
+
+    // 发射模式变化
+    if (_Interactive_data->shoot_mode != _Interactive_data->shoot_last_mode)
+    {
+        _Interactive_data->Referee_Interactive_Flag.shoot_flag = 1;
+        _Interactive_data->shoot_last_mode = _Interactive_data->shoot_mode;
+    }
+
+    // 摩擦轮模式变化
+    if (_Interactive_data->friction_mode != _Interactive_data->friction_last_mode)
+    {
+        _Interactive_data->Referee_Interactive_Flag.friction_flag = 1;
+        _Interactive_data->friction_last_mode = _Interactive_data->friction_mode;
+    }
+
+    // 功率变化
+    if (_Interactive_data->Chassis_Power_Data.chassis_power_mx !=
+        _Interactive_data->Chassis_last_Power_Data.chassis_power_mx)
+    {
+        _Interactive_data->Referee_Interactive_Flag.Power_flag = 1;
+        _Interactive_data->Chassis_last_Power_Data.chassis_power_mx =
+            _Interactive_data->Chassis_Power_Data.chassis_power_mx;
+    }
+}
+
+/**
+ * @brief 刷新动态UI
+ */
+void MyUIRefresh(Referee_Interactive_info_t *_Interactive_data)
+{
+    // 1. 检测变化
+    UIChangeCheck(_Interactive_data);
+
+    // 2. 根据标志位刷新对应的UI
+
+    // 底盘模式变化
+    if (_Interactive_data->Referee_Interactive_Flag.chassis_flag == 1)
+    {
+        const char* mode_str = "zeroforce";
+        if (_Interactive_data->chassis_mode == CHASSIS_ROTATE) {
+            mode_str = "rotate";
+        } else if (_Interactive_data->chassis_mode == CHASSIS_FOLLOW) {
+            mode_str = "follow";
+        } else if (_Interactive_data->chassis_mode == CHASSIS_POWER_OFF) {
+            mode_str = "off";
+        }
+
+        UICharDraw(&UI_State_dyn[0], "sd0", UI_Graph_Change, 8, UI_Color_Main,
+                   15, 2, 270, 750, mode_str);
+        UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[0]);
+        _Interactive_data->Referee_Interactive_Flag.chassis_flag = 0;
+    }
+
+    // 云台模式变化
+    if (_Interactive_data->Referee_Interactive_Flag.gimbal_flag == 1)
+    {
+        const char* mode_str = "zeroforce";
+        if (_Interactive_data->gimbal_mode == GIMBAL_ON) {
+            mode_str = "normal";
+        } else if (_Interactive_data->gimbal_mode == GIMBAL_VISION) {
+            mode_str = "vision";
+        } else if (_Interactive_data->gimbal_mode == GIMBAL_POWER_OFF) {
+            mode_str = "off";
+        }
+
+        UICharDraw(&UI_State_dyn[1], "sd1", UI_Graph_Change, 8, UI_Color_Yellow,
+                   15, 2, 270, 700, mode_str);
+        UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[1]);
+        _Interactive_data->Referee_Interactive_Flag.gimbal_flag = 0;
+    }
+
+    // 发射模式变化
+    if (_Interactive_data->Referee_Interactive_Flag.shoot_flag == 1)
+    {
+        const char* mode_str = "off";
+        if (_Interactive_data->shoot_mode == SHOOT_ON) {
+            mode_str = "on";
+        }
+
+        UICharDraw(&UI_State_dyn[2], "sd2", UI_Graph_Change, 8, UI_Color_Orange,
+                   15, 2, 270, 650, mode_str);
+        UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[2]);
+        _Interactive_data->Referee_Interactive_Flag.shoot_flag = 0;
+    }
+
+    // 摩擦轮模式变化
+    if (_Interactive_data->Referee_Interactive_Flag.friction_flag == 1)
+    {
+        const char* mode_str = "off";
+        if (_Interactive_data->friction_mode == FRICTION_ON) {
+            mode_str = "on";
+        }
+
+        UICharDraw(&UI_State_dyn[3], "sd3", UI_Graph_Change, 8, UI_Color_Pink,
+                   15, 2, 270, 600, mode_str);
+        UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[3]);
+        _Interactive_data->Referee_Interactive_Flag.friction_flag = 0;
+    }
+
+    // 功率变化
+    if (_Interactive_data->Referee_Interactive_Flag.Power_flag == 1)
+    {
+        // 更新功率数值显示
+        uint32_t power_value = (uint32_t)(_Interactive_data->Chassis_Power_Data.chassis_power_mx * 1000);
+        UIFloatDraw(&UI_Energy[1], "sd5", UI_Graph_Change, 8, UI_Color_Green,
+                    18, 2, 2, 750, 230, power_value);
+
+        // 更新能量条长度
+        uint32_t energy_end_x = 720 + (uint32_t)(_Interactive_data->Chassis_Power_Data.chassis_power_mx * 30);
+        if (energy_end_x > 1220) energy_end_x = 1220;
+        if (energy_end_x < 720) energy_end_x = 720;
+
+        UILineDraw(&UI_Energy[2], "sd6", UI_Graph_Change, 8, UI_Color_Pink,
+                   30, 720, 160, energy_end_x, 160);
+
+        // 使用UIGraphRefresh发送两个图形
+        UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
+        _Interactive_data->Referee_Interactive_Flag.Power_flag = 0;
+    }
+}
+
+// 添加数据更新接口
+void UpdateUIData(Chassis_Mode_e chassis_mode, Gimbal_Mode_e gimbal_mode,
+                  Shoot_Mode_e shoot_mode, Friction_Mode_e friction_mode) {
+  ui_shared_data.chassis_mode = chassis_mode;
+  ui_shared_data.gimbal_mode = gimbal_mode;
+  ui_shared_data.shoot_mode = shoot_mode;
+  ui_shared_data.friction_mode = friction_mode;
+}
+
+/**
+ * @brief UI任务，10Hz频率运行
+ */
+// 添加UITask函数
+void UITask() {
+  static uint8_t ui_task_init = 0;
+  static uint32_t last_update_time = 0;
+
+  // 控制刷新频率为10Hz（100ms）
+  uint32_t current_time = HAL_GetTick();
+  if (current_time - last_update_time < 100) {
+    return;
+  }
+  last_update_time = current_time;
+
+  // 等待裁判系统初始化完成
+  if (!ui_task_init) {
+    if (referee_recv_info && referee_recv_info->init_flag) {
+      ui_task_init = 1;
+    }
+    return;
+  }
+
+  // 复制共享数据到局部变量
+  Referee_Interactive_info_t local_data = ui_shared_data;
+
+  // 从裁判系统获取功率数据
+  if (referee_recv_info) {
+    local_data.Chassis_Power_Data.chassis_power_mx =
+        referee_recv_info->PowerHeatData.chassis_power;
+  }
+
+  // 刷新UI
+  MyUIRefresh(&local_data);
 }
