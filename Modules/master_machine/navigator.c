@@ -100,7 +100,6 @@ uint8_t protocol_send(UART_HandleTypeDef* huart, uint16_t pack_id, const uint8_t
       HAL_UART_DMAStop(huart);
       return 0;
     }
-    osDelay(1);
   }
 
   return 1;
@@ -182,7 +181,7 @@ static uint8_t send_all_robot_hp(UART_HandleTypeDef* huart, const all_robot_hp_t
     return protocol_send(huart, 0x0003,
                         (uint8_t*)robot_hp,
                         sizeof(all_robot_hp_t),
-                        PKT_ID_ALL_ROBOT_HP, 10);
+                        PKT_ID_ALL_ROBOT_HP, 1);
 }
 
 /**
