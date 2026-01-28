@@ -420,11 +420,11 @@ void RobotTask() {
 
   CANCommSend(can_comm_instance, board_can_comm_data.tx_buff);
 
-  // 更新UI数据
-  UpdateUIData(chassis_ctrl_cmd->chassis_mode,
-               gimbal_ctrl_cmd->gimbal_mode,
-               shoot_ctrl_cmd->shoot_mode,
-               shoot_ctrl_cmd->friction_mode);
+  // // 更新UI数据
+  // UpdateUIData(chassis_ctrl_cmd->chassis_mode,
+  //              gimbal_ctrl_cmd->gimbal_mode,
+  //              shoot_ctrl_cmd->shoot_mode,
+  //              shoot_ctrl_cmd->friction_mode);
 
 #endif
 

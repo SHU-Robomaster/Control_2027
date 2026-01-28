@@ -1,6 +1,8 @@
 #include "robot.h"
+
 #include "can_comm.h"
 #include "general_def.h"
+#include "referee_task.h"
 #include "robot_config.h"
 #include "user_lib.h"
 #define USECANREMOTE 1 //是否使用云台板的遥控数据
@@ -300,7 +302,7 @@ void RobotInit() {
   rc_data_last = (RC_ctrl_t *)zmalloc(sizeof(RC_ctrl_t));
   *rc_data_last = *robot->rc_data;  // 记录上一次遥控器的状态
 
-  // robot->referee_data = RefereeInit(&huart6);  // 裁判系统初始化
+  robot->referee_data = RefereeInit(&huart6);  // 裁判系统初始化
 
   // robot->super_cap = SuperCapInit(&super_cap_config);
 
@@ -332,23 +334,6 @@ void RobotCMDTask() {
 }
 
 void RobotTask() {
-  if (DEVICE_ROLE_TX) {
-    // 云台发送板控制任务
-    // 测试数据,实际应用中这些数据应该来自其他模块
-    board_can_comm_data.tx_buff[0] = 1;  // ui_flag
-    board_can_comm_data.tx_buff[1] = 0;  // fric_flag
-    board_can_comm_data.tx_buff[2] = 100; // chassis_vx
-    board_can_comm_data.tx_buff[3] = 50;  // chassis_vy
-    board_can_comm_data.tx_buff[4] = (3000 >> 8) & 0xFF;  // pitch_abs 高字节
-    board_can_comm_data.tx_buff[5] = 3000 & 0xFF;         // pitch_abs 低字节
-    board_can_comm_data.tx_buff[6] = 1;  // chassis_behaviour
-    board_can_comm_data.tx_buff[7] = 0;  // cap_flag
-
-    CANCommSend(can_comm_instance, board_can_comm_data.tx_buff);
-    //can数据数据发送
-    vTaskDelay(CAN_COMM_TASK_TIME);
-  }
-  else {
 
     //底盘接收板控制任务
     RobotCMDTask();
@@ -357,7 +342,12 @@ void RobotTask() {
     ChassisTask();
     //将原本motortask的can发送改到这里，和pid计算同频，减少无用发送
     //DJIMotorCANTransmit();
-  }
+
+  // 更新UI数据
+  UpdateUIData(chassis_ctrl_cmd->chassis_mode,
+               gimbal_ctrl_cmd->gimbal_mode,
+               shoot_ctrl_cmd->shoot_mode,
+               shoot_ctrl_cmd->friction_mode);
 
 
   // 正确的赋值方式 - 直接赋值指针值
