@@ -59,6 +59,7 @@ typedef struct
 	uint32_t lid_flag : 1;
 	uint32_t friction_flag : 1;
 	uint32_t Power_flag : 1;
+        uint32_t pitch_flag : 1;
 } Referee_Interactive_Flag_t;
 
 typedef struct {
@@ -76,6 +77,7 @@ typedef struct {
   Friction_Mode_e friction_mode;
   // lid_mode_e lid_mode;
   Chassis_Power_Data_s Chassis_Power_Data;
+  float pitch_angle; // 云台俯仰角
 
   // 上一次的模式，用于flag判断
   Chassis_Mode_e chassis_last_mode;
@@ -84,6 +86,7 @@ typedef struct {
   Friction_Mode_e friction_last_mode;
   // lid_mode_e lid_last_mode;
   Chassis_Power_Data_s Chassis_last_Power_Data;
+  float last_pitch_angle; // 上一次的俯仰角
 } Referee_Interactive_info_t;
 
 #pragma pack()

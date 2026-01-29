@@ -137,6 +137,9 @@ referee_info_t *RefereeInit(UART_HandleTypeDef *referee_usart_handle) {
   };
   referee_daemon = DaemonRegister(&daemon_conf);
 
+  // 初始化成功后设置标志位
+  referee_info.init_flag = 1;
+
   return &referee_info;
 }
 

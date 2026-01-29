@@ -43,6 +43,13 @@ static String_Data_t UI_State_sta[6];  // 机器人状态,静态只需画一次
 static String_Data_t UI_State_dyn[6];  // 机器人状态,动态先add才能change
 static uint32_t shoot_line_location[10] = {540, 960, 490, 515, 565};
 
+// 云台俯仰角表盘
+// static Graph_Data_t UI_pitch_arc;          // 半圆弧
+static Graph_Data_t UI_pitch_ticks[7];     // 刻度线（-90, -60, -30, 0, 30, 60, 90）
+static String_Data_t UI_pitch_labels[7];   // 刻度标签
+static Graph_Data_t UI_pitch_needle;       // 指针
+static String_Data_t UI_pitch_value;       // 当前角度值显示
+
 void MyUIInit()
 {
     if (!referee_recv_info->init_flag)
@@ -140,6 +147,13 @@ static void UIChangeCheck(Referee_Interactive_info_t *_Interactive_data)
         _Interactive_data->Referee_Interactive_Flag.Power_flag = 1;
         _Interactive_data->Chassis_last_Power_Data.chassis_power_mx =
             _Interactive_data->Chassis_Power_Data.chassis_power_mx;
+    }
+
+    // 俯仰角变化
+    if (fabsf(_Interactive_data->pitch_angle - _Interactive_data->last_pitch_angle) > 0.1f)
+    {
+      _Interactive_data->Referee_Interactive_Flag.pitch_flag = 1;
+      _Interactive_data->last_pitch_angle = _Interactive_data->pitch_angle;
     }
 }
 
@@ -241,7 +255,7 @@ void MyUIRefresh(Referee_Interactive_info_t *_Interactive_data)
 
 // 添加数据更新接口
 void UpdateUIData(Chassis_Mode_e chassis_mode, Gimbal_Mode_e gimbal_mode,
-                  Shoot_Mode_e shoot_mode, Friction_Mode_e friction_mode) {
+                  Shoot_Mode_e shoot_mode, Friction_Mode_e friction_mode,float pitch_angle) {
   ui_shared_data.chassis_mode = chassis_mode;
   ui_shared_data.gimbal_mode = gimbal_mode;
   ui_shared_data.shoot_mode = shoot_mode;
