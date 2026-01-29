@@ -44,8 +44,7 @@ static String_Data_t UI_State_dyn[6];  // 机器人状态,动态先add才能chan
 static uint32_t shoot_line_location[10] = {540, 960, 490, 515, 565};
 
 // 云台俯仰角表盘
-// static Graph_Data_t UI_pitch_arc;          // 半圆弧
-static Graph_Data_t UI_pitch_ticks[7];     // 刻度线（-90, -60, -30, 0, 30, 60, 90）
+static Graph_Data_t UI_pitch_ticks[7];     // 刻度线
 static String_Data_t UI_pitch_labels[7];   // 刻度标签
 static Graph_Data_t UI_pitch_needle;       // 指针
 static String_Data_t UI_pitch_value;       // 当前角度值显示
@@ -105,6 +104,97 @@ void MyUIInit()
     // 能量条初始状态
     UILineDraw(&UI_Energy[2], "sd6", UI_Graph_ADD, 8, UI_Color_Pink, 30, 720, 160, 1020, 160);
     UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
+
+    // 俯仰角仪表盘刻度线和指针初始化
+    // 圆心：(960, 540)，半径为390
+    uint32_t center_x = 960;  // 圆心X坐标
+    uint32_t center_y = 540;  // 圆心Y坐标
+    uint32_t radius = 394;    // 半径
+
+    // 主刻度：50、70、90、110、130度
+    const int main_ticks[] = {50, 70, 90, 110, 130};
+    const char* main_labels[] = {"50", "70", "90", "110", "130"};
+    // 中间小刻度：60、80、100、120度
+    const int sub_ticks[] = {60, 80, 100, 120};
+
+    // 绘制主刻度线和标签
+    for (int i = 0; i < 5; i++) {
+      // 角度转换：将刻度角度转换为UI角度（正右方为90°）
+      // 在UI中，0度对应正右方，顺时针为正
+      // 所以：ui_angle = 90 - main_ticks[i] + 90 = 180 - main_ticks[i]
+      float ui_angle = 180.0f - (float)main_ticks[i];
+      float angle_rad = ui_angle * 3.1415926535f / 180.0f;
+      uint32_t tick_length = 20; // 主刻度线长度
+
+      // 刻度线起点（圆弧上的点）
+      uint32_t start_x = center_x + (uint32_t)(radius * cosf(angle_rad));
+      uint32_t start_y = center_y - (uint32_t)(radius * sinf(angle_rad));
+      // 刻度线终点（向内延伸）
+      uint32_t end_x = center_x + (uint32_t)((radius - tick_length) * cosf(angle_rad));
+      uint32_t end_y = center_y - (uint32_t)((radius - tick_length) * sinf(angle_rad));
+
+      // 绘制主刻度线
+      char graph_name[3] = {0};
+      graph_name[0] = 'p';
+      graph_name[1] = 't';
+      graph_name[2] = '0' + i;
+
+      UILineDraw(&UI_pitch_ticks[i], graph_name, UI_Graph_ADD, 8, UI_Color_Green,
+                 2, start_x, start_y, end_x, end_y);
+
+      // 绘制刻度标签（在刻度线内侧）
+      uint32_t label_x = center_x + (uint32_t)((radius - tick_length - 25) * cosf(angle_rad)) - 8;
+      uint32_t label_y = center_y - (uint32_t)((radius - tick_length - 25) * sinf(angle_rad)) - 6;
+
+      char label_name[3] = {0};
+      label_name[0] = 'p';
+      label_name[1] = 'l';
+      label_name[2] = '0' + i;
+
+      UICharDraw(&UI_pitch_labels[i], label_name, UI_Graph_ADD, 8, UI_Color_Green,
+                 12, 1, label_x, label_y, main_labels[i]);
+    }
+
+  // 绘制中间小刻度线（60、80、100、120度）
+  for (int i = 0; i < 4; i++) {
+    float ui_angle = 180.0f - (float)sub_ticks[i];
+    float angle_rad = ui_angle * 3.1415926535f / 180.0f;
+    uint32_t tick_length = 10; // 小刻度线长度
+
+    uint32_t start_x = center_x + (uint32_t)(radius * cosf(angle_rad));
+    uint32_t start_y = center_y - (uint32_t)(radius * sinf(angle_rad));
+    uint32_t end_x = center_x + (uint32_t)((radius - tick_length) * cosf(angle_rad));
+    uint32_t end_y = center_y - (uint32_t)((radius - tick_length) * sinf(angle_rad));
+    char graph_name[3] = {0};
+    graph_name[0] = 'p';
+    graph_name[1] = 's';
+    graph_name[2] = '0' + i;
+
+    // 使用临时变量存储小刻度线
+    static Graph_Data_t UI_sub_ticks[4];
+    UILineDraw(&UI_sub_ticks[i], graph_name, UI_Graph_ADD, 8, UI_Color_Green,
+               1, start_x, start_y, end_x, end_y);
+    UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_sub_ticks[i]);
+  }
+
+  // 发送主刻度线和标签
+  for (int i = 0; i < 5; i++) {
+    UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_pitch_ticks[i]);
+    UICharRefresh(&referee_recv_info->referee_id, UI_pitch_labels[i]);
+  }
+  // 初始化指针（指向90度，即正右方）
+  float angle_rad_90 = (180.0f - 90.0f) * 3.1415926535f / 180.0f;
+  uint32_t needle_end_x = center_x + (uint32_t)(radius * cosf(angle_rad_90));
+  uint32_t needle_end_y = center_y - (uint32_t)(radius * sinf(angle_rad_90));
+
+  UILineDraw(&UI_pitch_needle, "pn0", UI_Graph_ADD, 9, UI_Color_Pink,
+             3, center_x, center_y, needle_end_x, needle_end_y);
+  UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_pitch_needle);
+
+  // 初始化角度值显示（放在圆心下方）
+  UICharDraw(&UI_pitch_value, "pv0", UI_Graph_ADD, 9, UI_Color_White,
+             18, 2, center_x - 30, center_y + 50, "90.0°");
+  UICharRefresh(&referee_recv_info->referee_id, UI_pitch_value);
 }
 
 /**
@@ -251,6 +341,76 @@ void MyUIRefresh(Referee_Interactive_info_t *_Interactive_data)
         UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
         _Interactive_data->Referee_Interactive_Flag.Power_flag = 0;
     }
+
+    // 俯仰角变化
+    if (_Interactive_data->Referee_Interactive_Flag.pitch_flag == 1)
+    {
+        float pitch = _Interactive_data->pitch_angle;
+
+        // 注意：这里的pitch是云台实际的俯仰角
+        // 我们需要将其映射到50-130度的显示范围
+
+        // 圆心坐标和半径
+        uint32_t center_x = 960;
+        uint32_t center_y = 540;
+        uint32_t radius = 394;
+
+        // 将实际俯仰角映射到50-130度范围
+        // 假设云台实际俯仰角范围是[-40°, 40°]，映射到[50°, 130°]
+        // 可以根据实际情况调整映射关系
+        float min_pitch = -40.0f;   // 云台最小俯仰角
+        float max_pitch = 40.0f;    // 云台最大俯仰角
+        float display_angle;
+
+        // 限制实际俯仰角范围
+        if (pitch < min_pitch) pitch = min_pitch;
+        if (pitch > max_pitch) pitch = max_pitch;
+
+        // 线性映射：将[min_pitch, max_pitch]映射到[50, 130]
+        display_angle = 50.0f + ((pitch - min_pitch) / (max_pitch - min_pitch)) * 80.0f;
+
+        // 限制显示角度在50-130范围内
+        if (display_angle < 50.0f) display_angle = 50.0f;
+        if (display_angle > 130.0f) display_angle = 130.0f;
+
+        // 更新指针位置
+        // 角度转换：将显示角度转换为UI角度
+        // ui_angle = 180 - display_angle
+        float ui_angle = 180.0f - display_angle;
+        float angle_rad = ui_angle * 3.1415926535f / 180.0f;
+
+        // 指针端点坐标
+        uint32_t end_x = center_x + (uint32_t)(radius * cosf(angle_rad));
+        uint32_t end_y = center_y - (uint32_t)(radius * sinf(angle_rad));
+
+        // 根据实际俯仰角改变指针颜色
+        uint32_t needle_color = UI_Color_Pink; // 默认粉色
+        if (fabsf(pitch) > 30.0f) {
+            needle_color = UI_Color_Purplish_red; // 红色警告
+        } else if (fabsf(pitch) > 15.0f) {
+            needle_color = UI_Color_Orange; // 橙色
+        }
+
+        UILineDraw(&UI_pitch_needle, "pn0", UI_Graph_Change, 9, needle_color,
+                   3, center_x, center_y, end_x, end_y);
+
+        // 更新角度值显示（显示实际俯仰角）
+        char pitch_str[10];
+        int len = snprintf(pitch_str, sizeof(pitch_str), "%.1f°", pitch);
+        if (len < 0 || len >= sizeof(pitch_str)) {
+            strcpy(pitch_str, "ERR");
+        }
+
+        UICharDraw(&UI_pitch_value, "pv0", UI_Graph_Change, 9, UI_Color_White,
+                   18, 2, center_x - 30, center_y + 50, pitch_str);
+
+        // 发送更新
+        UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_pitch_needle);
+        UICharRefresh(&referee_recv_info->referee_id, UI_pitch_value);
+
+        _Interactive_data->Referee_Interactive_Flag.pitch_flag = 0;
+    }
+
 }
 
 // 添加数据更新接口
