@@ -325,9 +325,9 @@ void RobotInit() {
 
 /* 机器人核心控制任务,200Hz频率运行(必须高于视觉发送频率) */
 void RobotCMDTask() {
-  // 根据gimbal的反馈值计算云台和底盘正方向的夹角             ,不需要传参,通过static私有变量完成
+  // 根据gimbal的反馈值计算云台和底盘正方向的夹角,不需要传参,通过static私有变量完成
   CalcOffsetAngle();
-  //RemoteControlSet();
+  // RemoteControlSet();
   DualBoardCtrlSet();
   // MouseKeySet();
   EmergencyHandler();  // 处理模块离线和遥控器急停等紧急情况
@@ -347,7 +347,8 @@ void RobotTask() {
   UpdateUIData(chassis_ctrl_cmd->chassis_mode,
                gimbal_ctrl_cmd->gimbal_mode,
                shoot_ctrl_cmd->shoot_mode,
-               shoot_ctrl_cmd->friction_mode);
+               shoot_ctrl_cmd->friction_mode,
+               gimbal_ctrl_cmd->pitch);
 
 
   // 正确的赋值方式 - 直接赋值指针值

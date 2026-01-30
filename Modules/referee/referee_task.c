@@ -106,7 +106,7 @@ void MyUIInit()
     UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
 
     // 俯仰角仪表盘刻度线和指针初始化
-    // 圆心：(960, 540)，半径为390
+    // 圆心：(960, 540)，半径为394
     uint32_t center_x = 960;  // 圆心X坐标
     uint32_t center_y = 540;  // 圆心Y坐标
     uint32_t radius = 394;    // 半径
@@ -330,9 +330,25 @@ void MyUIRefresh(Referee_Interactive_info_t *_Interactive_data)
                     18, 2, 2, 750, 230, power_value);
 
         // 更新能量条长度
-        uint32_t energy_end_x = 720 + (uint32_t)(_Interactive_data->Chassis_Power_Data.chassis_power_mx * 30);
-        if (energy_end_x > 1220) energy_end_x = 1220;
-        if (energy_end_x < 720) energy_end_x = 720;
+        // uint32_t energy_end_x = 720 + (uint32_t)(_Interactive_data->Chassis_Power_Data.chassis_power_mx * 30);
+
+        // 修正：绿框范围720-1220，宽度500像素
+        // 假设最大功率为200W，每瓦对应2.5像素
+        float power = _Interactive_data->Chassis_Power_Data.chassis_power_mx;
+        float max_power = 200.0f;
+
+        // 计算功率条长度（720到1220之间）
+        uint32_t energy_end_x;
+        if (power <= 0) {
+          energy_end_x = 720;
+        } else if (power >= max_power) {
+          energy_end_x = 1220;
+        } else {
+          // 线性映射：720 + (power/max_power) * 500
+          energy_end_x = 720 + (uint32_t)((power / max_power) * 500.0f);
+        }
+        // if (energy_end_x > 1220) energy_end_x = 1220;
+        // if (energy_end_x < 720) energy_end_x = 720;
 
         UILineDraw(&UI_Energy[2], "sd6", UI_Graph_Change, 8, UI_Color_Pink,
                    30, 720, 160, energy_end_x, 160);
@@ -420,6 +436,7 @@ void UpdateUIData(Chassis_Mode_e chassis_mode, Gimbal_Mode_e gimbal_mode,
   ui_shared_data.gimbal_mode = gimbal_mode;
   ui_shared_data.shoot_mode = shoot_mode;
   ui_shared_data.friction_mode = friction_mode;
+  ui_shared_data.pitch_angle = pitch_angle;
 }
 
 /**
