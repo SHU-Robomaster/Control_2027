@@ -134,37 +134,37 @@ static void DualBoardCtrlSet() {
   //chassis_ctrl_cmd->wz=0;
   if (CANCommIsOnline(can_comm_instance)) {
     // 检查是否有新数据更新
-    received_data = (uint8_t*)CANCommGet(can_comm_instance);
+    chassis_ctrl_cmd = (Chassis_Ctrl_Cmd_s*)CANCommGet(can_comm_instance);
     // 如果收到数据，可以在这里处理
-    if (received_data != NULL) {
-      // 解析接收到的数据到全局变量
-      //memcpy(board_can_comm_data.rx_buff, received_data, 16);
-
-      for (int i = 0; i < 24; i++)
-        CanData.bytes[i] = received_data[i];
-      chassis_ctrl_cmd->vx=60.0f*CanData.value16[0];//todo:后面chassis改改把负号去掉
-      chassis_ctrl_cmd->vy=60.0f*CanData.value16[1];
-      //if (CanData.value16[2]>=0)
-      // chassis_ctrl_cmd->wz=(45.0f-(45.0f-20.0f)*expf((float)-CanData.value16[2]/50.0f))*CanData.value16[2];
-      // else chassis_ctrl_cmd->wz=(45.0f-(45.0f-20.0f)*expf((float)CanData.value16[2]/50.0f))*CanData.value16[2];
-      //chassis_ctrl_cmd->wz=0;
-      chassis_ctrl_cmd->wz=35.0f*CanData.value16[2];//前馈
-      // temp+=secondOrderDiffFF(CanData.value16[2]);
-      // chassis_ctrl_cmd->wz+=temp;
-      if (switch_is_mid(CanData.bytes[10])) {
-        //gimbal_ctrl_cmd->gimbal_mode = GIMBAL_ON;
-        chassis_ctrl_cmd->max_power=50;
-        if (abs((CanData.value16[3])) > 20) {
-          chassis_ctrl_cmd->chassis_mode = CHASSIS_ROTATE;
-          chassis_ctrl_cmd->wz = 40.0f*abs(CanData.value16[3]);
-        } else
-          chassis_ctrl_cmd->chassis_mode = CHASSIS_FOLLOW;
-      }
-      else if (switch_is_up(CanData.bytes[10])) {
-        chassis_ctrl_cmd->max_power=350;
-        chassis_ctrl_cmd->chassis_mode = CHASSIS_FOLLOW;
-      }
-    }
+    // if (received_data != NULL) {
+    //   // 解析接收到的数据到全局变量
+    //   //memcpy(board_can_comm_data.rx_buff, received_data, 16);
+    //
+    //   for (int i = 0; i < 24; i++)
+    //     CanData.bytes[i] = received_data[i];
+    //   chassis_ctrl_cmd->vx=60.0f*CanData.value16[0];//todo:后面chassis改改把负号去掉
+    //   chassis_ctrl_cmd->vy=60.0f*CanData.value16[1];
+    //   //if (CanData.value16[2]>=0)
+    //   // chassis_ctrl_cmd->wz=(45.0f-(45.0f-20.0f)*expf((float)-CanData.value16[2]/50.0f))*CanData.value16[2];
+    //   // else chassis_ctrl_cmd->wz=(45.0f-(45.0f-20.0f)*expf((float)CanData.value16[2]/50.0f))*CanData.value16[2];
+    //   //chassis_ctrl_cmd->wz=0;
+    //   chassis_ctrl_cmd->wz=35.0f*CanData.value16[2];//前馈
+    //   // temp+=secondOrderDiffFF(CanData.value16[2]);
+    //   // chassis_ctrl_cmd->wz+=temp;
+    //   if (switch_is_mid(CanData.bytes[10])) {
+    //     //gimbal_ctrl_cmd->gimbal_mode = GIMBAL_ON;
+    //     chassis_ctrl_cmd->max_power=50;
+    //     if (abs((CanData.value16[3])) > 20) {
+    //       chassis_ctrl_cmd->chassis_mode = CHASSIS_ROTATE;
+    //       chassis_ctrl_cmd->wz = 40.0f*abs(CanData.value16[3]);
+    //     } else
+    //       chassis_ctrl_cmd->chassis_mode = CHASSIS_FOLLOW;
+    //   }
+    //   else if (switch_is_up(CanData.bytes[10])) {
+    //     chassis_ctrl_cmd->max_power=350;
+    //     chassis_ctrl_cmd->chassis_mode = CHASSIS_FOLLOW;
+    //   }
+    // }
   }
 }
 

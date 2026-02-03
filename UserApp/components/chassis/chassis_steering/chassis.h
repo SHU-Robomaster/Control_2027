@@ -40,7 +40,7 @@ typedef enum {
 //   CHASSIS_STEERING_FOLLOW_GIMBAL,    // 跟随云台
 //   CHASSIS_STEERING_SPIN              // 小陀螺模式
 // } Chassis_Steering_Mode_e;
-
+#pragma pack(1)
 // 舵轮底盘控制命令
 typedef struct {
   float vx;                          // x方向速度
@@ -48,9 +48,10 @@ typedef struct {
   float wz;                          // 旋转速度
   Chassis_Mode_e chassis_mode;      // 底盘模式
   float offset_angle;                // 与云台的夹角
+  int chassis_speed_buff;
   uint16_t max_power;                // 最大功率限制
 } Chassis_Ctrl_Cmd_s;
-
+#pragma pack()
 typedef struct {
   float k0;
   float k1;
