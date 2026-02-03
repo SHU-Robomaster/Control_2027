@@ -14,7 +14,7 @@
 #include "arm_math.h"
 #include "bsp_dwt.h"
 #include "general_def.h"
-#include "robot_config.h"
+//#include "robot_config.h"
 #include "user_lib.h"
 #define MIN_WITH_WHEEL_MAX_SLEW_RATE(var) ((var) < (WHEEL_MAX_SLEW_RATE) ? (var) : (WHEEL_MAX_SLEW_RATE))
 

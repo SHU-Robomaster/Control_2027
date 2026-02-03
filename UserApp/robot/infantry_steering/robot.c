@@ -45,7 +45,7 @@ static void CalcOffsetAngle() {
   if (abs(delta) < 2.0f) {
     delta =0.0f;
   }
-  chassis_ctrl_cmd->offset_angle = delta;
+ // chassis_ctrl_cmd->offset_angle = delta;
 }
 
 /**
@@ -135,6 +135,13 @@ static void DualBoardCtrlSet() {
   if (CANCommIsOnline(can_comm_instance)) {
     // 检查是否有新数据更新
     chassis_ctrl_cmd = (Chassis_Ctrl_Cmd_s*)CANCommGet(can_comm_instance);
+    robot->chassis->chassis_ctrl_cmd.vx=chassis_ctrl_cmd->vx;
+    robot->chassis->chassis_ctrl_cmd.vy=chassis_ctrl_cmd->vy;
+    robot->chassis->chassis_ctrl_cmd.wz=chassis_ctrl_cmd->wz;
+    robot->chassis->chassis_ctrl_cmd.chassis_mode=chassis_ctrl_cmd->chassis_mode;
+    robot->chassis->chassis_ctrl_cmd.chassis_speed_buff=chassis_ctrl_cmd->chassis_speed_buff;
+    robot->chassis->chassis_ctrl_cmd.offset_angle=chassis_ctrl_cmd->offset_angle;
+    robot->chassis->chassis_ctrl_cmd.max_power=chassis_ctrl_cmd->max_power;
     // 如果收到数据，可以在这里处理
     // if (received_data != NULL) {
     //   // 解析接收到的数据到全局变量
@@ -339,11 +346,12 @@ void RobotInit() {
 /* 机器人核心控制任务,200Hz频率运行(必须高于视觉发送频率) */
 void RobotCMDTask() {
   // 根据gimbal的反馈值计算云台和底盘正方向的夹角             ,不需要传参,通过static私有变量完成
-  CalcOffsetAngle();
+  //CalcOffsetAngle();
   //RemoteControlSet();
   DualBoardCtrlSet();
   // MouseKeySet();
   EmergencyHandler();  // 处理模块离线和遥控器急停等紧急情况
+  CANCommSend(can_comm_instance,(uint8_t*)CANCommGet(can_comm_instance));
 }
 
 void RobotTask() {
