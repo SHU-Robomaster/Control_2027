@@ -7,6 +7,7 @@
 #pragma once
 
 #include "robot.h"
+#include "super_cap.h"
 
 // 编译warning,提醒开发者修改机器人参数
 #ifndef ROBOT_CONFIG_PARAM_WARNING
@@ -346,7 +347,7 @@ static QQSuperCap_Init_Config_s super_cap_config = {
 
 static CANComm_Init_Config_s comm_config = {
   .recv_data_len = 26,        // 接收数据长度，根据实际需求调整
-  .send_data_len = 12,        // 发送数据长度，根据实际需求调整
+  .send_data_len = 36,        // 发送数据长度，根据实际需求调整
   .daemon_count = 10,      // 看门狗重载计数，根据实际需求调整
   .can_config = {
     .can_handle = &hcan1,  // 假设使用CAN1，根据实际使用的CAN句柄调整
@@ -366,6 +367,13 @@ static CANInstance board_can_comm_data = {
     .IDE = CAN_ID_STD,   // 标准帧
     .RTR = CAN_RTR_DATA, // 数据帧
     .DLC = 0x08,         // 数据长度8字节
+  }
+};
+static SuperCap_Init_Config_s supercab_init_config = {
+  .can_config = {
+    .can_handle = &hcan1,  // 根据实际情况选择CAN接口，英雄的h7是can1
+    .rx_id = 0x211,        // 接收ID (CAN_SUPERCAP_ID)
+    .tx_id = 0X210,        // 发送ID
   }
 };
 //6020电机

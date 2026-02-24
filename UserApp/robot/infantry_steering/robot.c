@@ -1,9 +1,11 @@
 #include "robot.h"
+
+#include "SecondOrderDiffFF.h"
 #include "can_comm.h"
 #include "general_def.h"
 #include "robot_config.h"
+//#include "super_cap.h"
 #include "user_lib.h"
-#include "SecondOrderDiffFF.h"
 #define USECANREMOTE 1 //是否使用云台板的遥控数据
 
 static RobotInstance *robot;
@@ -27,6 +29,8 @@ typedef union {
   uint8_t bytes[64];
 } int16_t_bytes;
 int16_t_bytes CanData={0};//底盘板can接收的遥控数据
+static SuperCapInstance* supercap_instance;
+
 // static  DJIMotorInstance* debug_motor;
 
 /**
@@ -135,13 +139,14 @@ static void DualBoardCtrlSet() {
   if (CANCommIsOnline(can_comm_instance)) {
     // 检查是否有新数据更新
     chassis_ctrl_cmd = (Chassis_Ctrl_Cmd_s*)CANCommGet(can_comm_instance);
-    robot->chassis->chassis_ctrl_cmd.vx=chassis_ctrl_cmd->vx;
-    robot->chassis->chassis_ctrl_cmd.vy=chassis_ctrl_cmd->vy;
-    robot->chassis->chassis_ctrl_cmd.wz=chassis_ctrl_cmd->wz;
-    robot->chassis->chassis_ctrl_cmd.chassis_mode=chassis_ctrl_cmd->chassis_mode;
-    robot->chassis->chassis_ctrl_cmd.chassis_speed_buff=chassis_ctrl_cmd->chassis_speed_buff;
-    robot->chassis->chassis_ctrl_cmd.offset_angle=chassis_ctrl_cmd->offset_angle;
-    robot->chassis->chassis_ctrl_cmd.max_power=chassis_ctrl_cmd->max_power;
+    robot->chassis->chassis_ctrl_cmd=*chassis_ctrl_cmd;
+    // robot->chassis->chassis_ctrl_cmd.vx=chassis_ctrl_cmd->vx;
+    // robot->chassis->chassis_ctrl_cmd.vy=chassis_ctrl_cmd->vy;
+    // robot->chassis->chassis_ctrl_cmd.wz=chassis_ctrl_cmd->wz;
+    // robot->chassis->chassis_ctrl_cmd.chassis_mode=chassis_ctrl_cmd->chassis_mode;
+    // robot->chassis->chassis_ctrl_cmd.chassis_speed_buff=chassis_ctrl_cmd->chassis_speed_buff;
+    // robot->chassis->chassis_ctrl_cmd.offset_angle=chassis_ctrl_cmd->offset_angle;
+    // robot->chassis->chassis_ctrl_cmd.max_power=chassis_ctrl_cmd->max_power;
     // 如果收到数据，可以在这里处理
     // if (received_data != NULL) {
     //   // 解析接收到的数据到全局变量
@@ -306,6 +311,7 @@ static void EmergencyHandler() {
 }
 
 void RobotInit() {
+
   //要在云台和底盘任务开始之前完成该任务的初始化
   vTaskDelay(CAN_COMM_TASK_INIT_TIME);
   // 初始化CAN接收
@@ -322,8 +328,8 @@ void RobotInit() {
   *rc_data_last = *robot->rc_data;  // 记录上一次遥控器的状态
 
   robot->referee_data = RefereeInit(&huart6);  // 裁判系统初始化
-
-   robot->super_cap = QQSuperCapInit(&super_cap_config);
+  supercap_instance = SuperCapInit(&supercab_init_config);
+  // robot->super_cap = QQSuperCapInit(&super_cap_config);
 
 // #if defined(ONE_BOARD) || defined(GIMBAL_BOARD)
 //   robot->gimbal = GimbalInit(&gimbal_init_config);
@@ -378,6 +384,14 @@ void RobotTask() {
     //GimbalTask();
     //ShootTask();
     ChassisTask();
+    int16_t power = 50;
+    uint16_t buffer = 50;
+    uint8_t state = 1;
+
+    SuperCapSendMessage(supercap_instance,
+      (int16_t)robot->referee_data->GameRobotState.chassis_power_limit,
+      robot->referee_data->PowerHeatData.buffer_energy,
+      robot->referee_data->GameRobotState.power_management_chassis_output);
     //将原本motortask的can发送改到这里，和pid计算同频，减少无用发送
     //DJIMotorCANTransmit();
   }
