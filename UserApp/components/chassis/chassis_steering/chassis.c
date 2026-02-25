@@ -236,7 +236,7 @@ float initial_rudder_give_power[4]={0};
   initial_rudder_total_power=0.0f;
   // 计算每个电机的功率贡献
   for (int i = 0; i < 4; i++) {
-    initial_rudder_give_power[i] =RudderPowerForecast(chassis->rudder_motor[i]->measure.real_current*3.0f/16384.0f, rudder_speed_fdb[i]*DEGREE_2_RAD);
+    initial_rudder_give_power[i] =RudderPowerForecast((float)chassis->rudder_motor[i]->measure.real_current*3.0f/16384.0f, rudder_speed_fdb[i]*DEGREE_2_RAD);
         // k0r + k1r * rudder_current_list[i] / (16384.0f / 3.0f) + k2r * rudder_speed_fdb[i] * DEGREE_2_RAD +
         // k3r * rudder_current_list[i] / (16384.0f / 3.0f) * rudder_speed_fdb[i] * DEGREE_2_RAD +
         // k4r * rudder_current_list[i] / (16384.0f / 3.0f) * rudder_current_list[i] / (16384.0f / 3.0f) +

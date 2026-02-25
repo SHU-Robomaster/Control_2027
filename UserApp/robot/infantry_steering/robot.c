@@ -7,9 +7,15 @@
 //#include "super_cap.h"
 #include "user_lib.h"
 #define USECANREMOTE 1 //是否使用云台板的遥控数据
-
+#pragma pack(1)
+typedef struct {
+  float bullet_speed;
+  uint16_t HP;
+  uint16_t Heat;
+} upload_data;
+#pragma pack()
 static RobotInstance *robot;
-
+static upload_data upload;
 /* 私有函数计算的中介变量,设为静态避免参数传递的开销 */
 static Chassis_Ctrl_Cmd_s *chassis_ctrl_cmd;
 static Gimbal_Ctrl_Cmd_s *gimbal_ctrl_cmd;
@@ -357,7 +363,10 @@ void RobotCMDTask() {
   DualBoardCtrlSet();
   // MouseKeySet();
   EmergencyHandler();  // 处理模块离线和遥控器急停等紧急情况
-  CANCommSend(can_comm_instance,(uint8_t*)CANCommGet(can_comm_instance));
+  upload.bullet_speed=robot->referee_data->ShootData.bullet_speed;
+  upload.HP=robot->referee_data->GameRobotState.current_HP;
+  upload.Heat=robot->referee_data->PowerHeatData.shooter_17mm_1_barrel_heat;
+  CANCommSend(can_comm_instance,(uint8_t *)&upload);
 }
 
 void RobotTask() {
