@@ -403,7 +403,7 @@ void RobotTask() {
     else robot->chassis->chassis_ctrl_cmd.max_power=robot->referee_data->GameRobotState.chassis_power_limit-(uint16_t)powf((float)robot->referee_data->GameRobotState.chassis_power_limit*0.04f,2);
 
     if (robot->super_cap->cap_msg.cap_v<10.0f)
-      robot->chassis->chassis_ctrl_cmd.max_power=10;
+      robot->chassis->chassis_ctrl_cmd.max_power=30;
     //GimbalTask();
     //ShootTask();
     ChassisTask();
