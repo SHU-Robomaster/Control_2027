@@ -23,7 +23,8 @@ static Shoot_Ctrl_Cmd_s *shoot_ctrl_cmd;
 static DiffFFContext* diff_ff_context = NULL;
 static RC_ctrl_t *rc_data;
 static RC_ctrl_t *rc_data_last;  // 遥控器数据,初始化时返回
-float temp=0;
+//float temp=0;
+static uint8_t supercap_open = 0;
 /* Intermediate variables calculated by private functions */
 static float trigger_time = 0;  // 触发时间
 static float angle=0;
@@ -35,7 +36,7 @@ typedef union {
   uint8_t bytes[64];
 } int16_t_bytes;
 int16_t_bytes CanData={0};//底盘板can接收的遥控数据
-static SuperCapInstance* supercap_instance;
+//static SuperCapInstance* supercap_instance;
 
 // static  DJIMotorInstance* debug_motor;
 
@@ -146,7 +147,8 @@ static void DualBoardCtrlSet() {
     // 检查是否有新数据更新
     chassis_ctrl_cmd = (Chassis_Ctrl_Cmd_s*)CANCommGet(can_comm_instance);
     robot->chassis->chassis_ctrl_cmd=*chassis_ctrl_cmd;
-    // robot->chassis->chassis_ctrl_cmd.vx=chassis_ctrl_cmd->vx;
+
+    //robot->chassis->chassis_ctrl_cmd.vx=chassis_ctrl_cmd->vx;
     // robot->chassis->chassis_ctrl_cmd.vy=chassis_ctrl_cmd->vy;
     // robot->chassis->chassis_ctrl_cmd.wz=chassis_ctrl_cmd->wz;
     // robot->chassis->chassis_ctrl_cmd.chassis_mode=chassis_ctrl_cmd->chassis_mode;
@@ -334,7 +336,7 @@ void RobotInit() {
   *rc_data_last = *robot->rc_data;  // 记录上一次遥控器的状态
 
   robot->referee_data = RefereeInit(&huart6);  // 裁判系统初始化
-  supercap_instance = SuperCapInit(&supercab_init_config);
+  robot->super_cap = SuperCapInit(&supercab_init_config);
   // robot->super_cap = QQSuperCapInit(&super_cap_config);
 
 // #if defined(ONE_BOARD) || defined(GIMBAL_BOARD)
@@ -390,14 +392,18 @@ void RobotTask() {
 
     //底盘接收板控制任务
     RobotCMDTask();
+    if (robot->super_cap->cap_msg.cap_v<12.0f)
+      supercap_open=0;
+    if (robot->super_cap->cap_msg.cap_v>18.0f)
+      supercap_open=1;
+    if (supercap_open)
+      robot->chassis->chassis_ctrl_cmd.max_power=robot->referee_data->GameRobotState.chassis_power_limit+50;
+    else robot->chassis->chassis_ctrl_cmd.max_power=robot->referee_data->GameRobotState.chassis_power_limit;
     //GimbalTask();
     //ShootTask();
     ChassisTask();
-    int16_t power = 50;
-    uint16_t buffer = 50;
-    uint8_t state = 1;
 
-    SuperCapSendMessage(supercap_instance,
+    SuperCapSendMessage(robot->super_cap,
       (int16_t)robot->referee_data->GameRobotState.chassis_power_limit,
       robot->referee_data->PowerHeatData.buffer_energy,
       robot->referee_data->GameRobotState.power_management_chassis_output);
