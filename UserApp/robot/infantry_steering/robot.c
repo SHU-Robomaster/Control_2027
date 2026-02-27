@@ -413,7 +413,7 @@ void RobotTask() {
           supercap_mode=SAFETY_MODE;
         if (robot->super_cap->cap_msg.cap_v>18.0f)
           supercap_mode=PASSIVE_MODE;
-        robot->chassis->chassis_ctrl_cmd.max_power=0.4*robot->referee_data->GameRobotState.chassis_power_limit;
+        robot->chassis->chassis_ctrl_cmd.max_power=(uint16_t)(0.4*robot->referee_data->GameRobotState.chassis_power_limit);
         break;
       case CHARGING_MODE:
         if (robot->super_cap->cap_msg.cap_v<10.0f)
@@ -432,7 +432,12 @@ void RobotTask() {
       case ACTIVE_MODE:
         if (robot->super_cap->cap_msg.cap_v<12.0f)
           supercap_mode=CHARGING_MODE;
+        if (chassis_ctrl_cmd->max_power!=180)
+          supercap_mode=PASSIVE_MODE;
         chassis_ctrl_cmd->max_power=180;
+        break;
+      default:
+        supercap_mode=SAFETY_MODE;
     }
 
 
