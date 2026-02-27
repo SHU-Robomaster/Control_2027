@@ -374,9 +374,9 @@ void RobotCMDTask() {
   DualBoardCtrlSet();
   // MouseKeySet();
   EmergencyHandler();  // 处理模块离线和遥控器急停等紧急情况
-  upload.bullet_speed=robot->referee_data->ShootData.bullet_speed;
+  upload.bullet_speed=robot->referee_data->ShootData.initial_speed;
   upload.HP=robot->referee_data->GameRobotState.current_HP;
-  upload.Heat=robot->referee_data->PowerHeatData.shooter_17mm_1_barrel_heat;
+  upload.Heat=robot->referee_data->PowerHeatData.shooter_17mm_barrel_heat;
   CANCommSend(can_comm_instance,(uint8_t *)&upload);
 }
 
