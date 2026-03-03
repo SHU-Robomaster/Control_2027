@@ -10,8 +10,8 @@
 #define RIGHT 1
 
 // 注意：不能同时为1，正常比赛时，都要改成 0
-#define DEBUG_FRONT_ONLY 0      // 只调两根前腿
-#define DEBUG_REAR_LEFT_ONLY 1  // 只调【左后腿】 (Leg 0)
+#define DEBUG_FRONT_ONLY 1      // 只调两根前腿
+#define DEBUG_REAR_LEFT_ONLY 0  // 只调【左后腿】 (Leg 0)
 #define DEBUG_REAR_RIGHT_ONLY 0 // 只调【右后腿】 (Leg 1)
 // ==================== 【前腿（齿条）专属动力学调参区】 ====================
 // 速度与柔顺度（梯形曲线参数）
