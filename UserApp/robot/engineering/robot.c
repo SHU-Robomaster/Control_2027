@@ -114,10 +114,6 @@ void RobotTask()
 /* 机器人核心控制任务,200Hz频率运行(必须高于视觉发送频率) */
 void RobotCMDTask()
 {
-    CalcOffsetAngle();
-    RemoteControlSet();
-    MouseKeySet();
-    // 只在自定义控制器模式下处理数据，避免与键鼠控制冲突
     if (grab_control_mode == GRAB_CONTROL_CUSTOM)
     {
         ProcessCustomControllerData();
@@ -126,6 +122,11 @@ void RobotCMDTask()
     {
         Half_auto_update(grab_ctrl_cmd, rc_data->mouse.press_l, rc_data_last->mouse.press_l);
     }
+    CalcOffsetAngle();
+    RemoteControlSet();
+    MouseKeySet();
+    // 只在自定义控制器模式下处理数据，避免与键鼠控制冲突
+
     EmergencyHandler(); // 处理模块离线和遥控器急停等紧急情况
 }
 
@@ -158,7 +159,7 @@ static void MouseKeySet()
         break;
     }
 
-    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_F] % 2) // F键切换控制模式
+    switch (rc_data[TEMP].key_count[KEY_PRESS][Key_F] % 3) // F键切换控制模式
     {
     case 0:
         grab_control_mode = GRAB_CONTROL_KEYBOARD;
@@ -300,7 +301,7 @@ static void EmergencyHandler()
  *
  */
 static void RemoteControlSet()
-{
+{*rc_data_last = *rc_data;
     if (!robot->chassis->cali_state.all_cali_done)
     {
         // 遥控器在线抢接管逻辑
@@ -315,7 +316,7 @@ static void RemoteControlSet()
             chassis_ctrl_cmd->chassis_mode = CHASSIS_POWER_OFF;
         }
 
-        *rc_data_last = *rc_data;
+
         return;
     }
 

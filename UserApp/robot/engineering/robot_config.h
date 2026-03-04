@@ -131,7 +131,7 @@
                      .Kd = 0.0f,                                                                                       \
                      .IntegralLimit = 0,                                                                               \
                      .Improve = PID_Trapezoid_Intergral | PID_Integral_Limit | PID_Derivative_On_Measurement,          \
-                     .MaxOut = 1460.0f,                                                                               \
+                     .MaxOut = 14600.0f,                                                                               \
                  }},                                                                                                   \
         .controller_setting_init_config =                                                                              \
             {                                                                                                          \
@@ -218,7 +218,7 @@ static Chassis_Init_Config_s chassis_init_config = {
     },
 }, // 后右
     .lift_forward_motor_config[1] = LIFT_FORWARD_MOTOR_CONFIG(&hcan2, 1, MOTOR_DIRECTION_REVERSE), // 前右
-    .lift_backward_motor_config[0] = LIFT_BACKWARD_MOTOR_CONFIG(&hcan2, 3, MOTOR_DIRECTION_REVERSE), // 后左
+    .lift_backward_motor_config[0] = LIFT_BACKWARD_MOTOR_CONFIG(&hcan2, 3, MOTOR_DIRECTION_NORMAL), // 后左
     .lift_backward_motor_config[1] = {
                     .controller_param_init_config =
                         {

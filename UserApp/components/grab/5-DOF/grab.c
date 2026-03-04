@@ -17,15 +17,20 @@ static float total_angle_init_L = 0;
 static float total_angle_init_R = 0;
 static float total_angle_init_Video_forward = 0;
 static float total_angle_init_Video_pitch = 0;
-float a[5] = {0, 0, 0, 0, 0}; // 测试用电机目标位置
+// 定义成全局变量，方便在 Ozone 的 Watched Expressions 里直接看
+float current_relative_angles[6] = {0};  // 实时观察当前姿态
+float recorded_waypoints[20][6] = {0};   // 存储打好的点，假设最多存 20 个姿态
+uint8_t point_index = 0;                 // 当前记录到了第几个点
+uint8_t record_trigger = 0;              // 打点触发器！在 Ozone 里手动把它改写为 1
 /* Private function prototypes -----------------------------------------------*/
 GrabInstance *GrabInit(Grab_Init_Config_s *Grab_init_config); // 机械臂初始化，返回一个机械臂示例指针
 void GrabTask();                                              // 机械臂任务函数
 static void GrabCmdTask();                                    // 机械臂控制命令处理函数
 static void MotorTask();                                      // 电机任务函数
 static void Grab_Position_Calculate(GrabInstance *grab);      // 计算电机目标位置
-
+static void Grab_Record_Task(void);
 /* Private user code ---------------------------------------------------------*/
+
 /**
  * @brief 初始化机械臂
  */
@@ -38,11 +43,11 @@ GrabInstance *GrabInit(Grab_Init_Config_s *Grab_init_config)
 
     grab_instance->actuator->grab_djimotor[0] = DJIMotorInit(&Grab_init_config->Grab_motor_config[3]);
     grab_instance->actuator->grab_djimotor[1] = DJIMotorInit(&Grab_init_config->Grab_motor_config[4]);
-
-    while (grab_instance->actuator->grab_djimotor[1]->measure.real_current == 0)
-    {
-        osDelay(10);
-    }
+    //
+    // while (grab_instance->actuator->grab_djimotor[1]->measure.real_current == 0)
+    // {
+    //     osDelay(10);
+    // }
     // 在没有上电的情况下先不发使能帧给dm电机，即不初始化
     grab_instance->actuator->grab_dmmotor[0] = DMMotorInit(&Grab_init_config->Grab_motor_config[5]); // v2
     grab_instance->arm->grab_dmmotor[0] = DMMotorInit(&Grab_init_config->Grab_motor_config[0]);      // v3
@@ -84,6 +89,7 @@ void GrabTask()
     GrabCmdTask();
     Grab_Position_Calculate(grab);
     MotorTask();
+    Grab_Record_Task();
 }
 static void GrabCmdTask()
 {
@@ -196,4 +202,61 @@ static void Grab_Position_Calculate(GrabInstance *grab)
     // grab->video->F_target = total_angle_init_Video_forward + grab->video->video_forward * MOTOR2006_REDUCTION_RATIO;
     // grab->video->P_target = total_angle_init_Video_pitch + grab->video->video_pitch;
     grab->actuator->T_target = grab->actuator->torque;
+}
+
+/**
+ * @brief 机械臂兑换点位记录任务 (Ozone 专用版)
+ */
+static void Grab_Record_Task(void)
+{
+    if (grab == NULL || grab->arm == NULL || grab->actuator == NULL) {
+        return;
+    }
+
+    static float init_angles[6] = {0};
+    static uint8_t is_init_recorded = 0;
+
+    // 1. 等待电机全部上线，记录零位
+    if (!is_init_recorded)
+    {
+        if (DaemonIsOnline(grab->arm->grab_dmmotor[0]->daemon) &&
+            DaemonIsOnline(grab->arm->grab_dmmotor[1]->daemon) &&
+            DaemonIsOnline(grab->arm->grab_dmmotor[2]->daemon) &&
+            DaemonIsOnline(grab->actuator->grab_djimotor[0]->daemon) &&
+            DaemonIsOnline(grab->actuator->grab_djimotor[1]->daemon) &&
+            DaemonIsOnline(grab->actuator->grab_dmmotor[0]->daemon))
+        {
+            init_angles[0] = grab->arm->grab_dmmotor[0]->measure.total_angle;
+            init_angles[1] = grab->arm->grab_dmmotor[1]->measure.total_angle;
+            init_angles[2] = grab->arm->grab_dmmotor[2]->measure.total_angle;
+            init_angles[3] = grab->actuator->grab_djimotor[0]->measure.total_angle;
+            init_angles[4] = grab->actuator->grab_djimotor[1]->measure.total_angle;
+            init_angles[5] = grab->actuator->grab_dmmotor[0]->measure.total_angle;
+            is_init_recorded = 1;
+        }
+        return;
+    }
+
+    // 2. 实时更新当前相对角度 (不用降频，实时算，Ozone 看得顺滑)
+    current_relative_angles[0] = grab->arm->grab_dmmotor[0]->measure.total_angle - init_angles[0];
+    current_relative_angles[1] = grab->arm->grab_dmmotor[1]->measure.total_angle - init_angles[1];
+    current_relative_angles[2] = grab->arm->grab_dmmotor[2]->measure.total_angle - init_angles[2];
+    current_relative_angles[3] = grab->actuator->grab_djimotor[0]->measure.total_angle - init_angles[3];
+    current_relative_angles[4] = grab->actuator->grab_djimotor[1]->measure.total_angle - init_angles[4];
+    current_relative_angles[5] = grab->actuator->grab_dmmotor[0]->measure.total_angle - init_angles[5];
+
+    // 3. 触发记录逻辑
+    if (record_trigger == 1)
+    {
+        // 防止数组越界
+        if (point_index < 20)
+        {
+            for (int i = 0; i < 6; i++) {
+                recorded_waypoints[point_index][i] = current_relative_angles[i];
+            }
+            point_index++;
+        }
+        // 记录完毕后自动清零，等待你下一次在 Ozone 里敲 1
+        record_trigger = 0;
+    }
 }
