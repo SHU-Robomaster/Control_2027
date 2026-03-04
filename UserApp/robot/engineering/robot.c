@@ -45,6 +45,7 @@ static void MouseKeySet();
 static void EmergencyHandler();
 
 static void ProcessCustomControllerData();
+static void Half_auto_update(Grab_Ctrl_Cmd_s *grab_ctrl_cmd, uint8_t press_l, uint8_t press_l_last);
 
 static void CalcOffsetAngle();
 void RobotInit();
@@ -121,6 +122,10 @@ void RobotCMDTask()
     {
         ProcessCustomControllerData();
     }
+    else if (grab_control_mode == GRAB_CONTROL_HALF_AUTO)
+    {
+        Half_auto_update(grab_ctrl_cmd, rc_data->mouse.press_l, rc_data_last->mouse.press_l);
+    }
     EmergencyHandler(); // 处理模块离线和遥控器急停等紧急情况
 }
 
@@ -162,6 +167,10 @@ static void MouseKeySet()
     case 1:
         grab_control_mode = GRAB_CONTROL_CUSTOM;
         LOGINFO("[GRAB] Switched to custom controller angle mode");
+        break;
+    case 2:
+        grab_control_mode = GRAB_CONTROL_HALF_AUTO;
+        LOGINFO("[GRAB] Switched to half-auto control mode");
         break;
     default:
         break;
@@ -451,6 +460,20 @@ static void ProcessCustomControllerData()
             // grab_ctrl_cmd->elbow_roll = SelfControlGetPotAngle(robot->self_control, 0);    // 电位器 -> 肘部旋转
         }
     }
+}
+
+static void Half_auto_update(Grab_Ctrl_Cmd_s *grab_ctrl_cmd, uint8_t press_l, uint8_t press_l_last)
+{
+    static int step = 0;
+    if (press_l && !press_l_last) // 按下左键时开始半自动控制
+    {
+        step++;
+    }
+    switch (step)
+    {
+        /* code */
+    }
+    
 }
 
 static void CalcOffsetAngle()
