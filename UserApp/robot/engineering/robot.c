@@ -9,6 +9,7 @@
 #include "stdlib.h"
 #include "string.h"
 #include "user_lib.h"
+#include "half_auto.h"
 
 #include "stdbool.h"
 
@@ -45,7 +46,6 @@ static void MouseKeySet();
 static void EmergencyHandler();
 
 static void ProcessCustomControllerData();
-static void Half_auto_update(Grab_Ctrl_Cmd_s *grab_ctrl_cmd, uint8_t press_l, uint8_t press_l_last);
 
 static void CalcOffsetAngle();
 void RobotInit();
@@ -120,7 +120,7 @@ void RobotCMDTask()
     }
     else if (grab_control_mode == GRAB_CONTROL_HALF_AUTO)
     {
-        Half_auto_update(grab_ctrl_cmd, rc_data->mouse.press_l, rc_data_last->mouse.press_l);
+        Half_auto_update(grab_ctrl_cmd, rc_data->mouse.press_l, rc_data_last->mouse.press_l, rc_data->mouse.press_r, rc_data_last->mouse.press_r);
     }
     CalcOffsetAngle();
     RemoteControlSet();
@@ -463,19 +463,6 @@ static void ProcessCustomControllerData()
     }
 }
 
-static void Half_auto_update(Grab_Ctrl_Cmd_s *grab_ctrl_cmd, uint8_t press_l, uint8_t press_l_last)
-{
-    static int step = 0;
-    if (press_l && !press_l_last) // 按下左键时开始半自动控制
-    {
-        step++;
-    }
-    switch (step)
-    {
-        /* code */
-    }
-    
-}
 
 static void CalcOffsetAngle()
 {
