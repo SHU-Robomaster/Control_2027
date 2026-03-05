@@ -454,11 +454,11 @@ static void ProcessCustomControllerData()
         if (robot->grab != NULL && grab_ctrl_cmd != NULL)
         {
             // 映射4个电机到机械臂关节 (根据实际硬件连接调整)
-            grab_ctrl_cmd->base_joint = SelfControlGetMotorAngle(robot->self_control, 2);  // 电机3 -> 基座关节
-            grab_ctrl_cmd->elbow_pitch = SelfControlGetMotorAngle(robot->self_control, 0); // 电机1 -> 肘部俯仰
-            grab_ctrl_cmd->wrist_pitch = SelfControlGetMotorAngle(robot->self_control, 1); // 电机2 -> 腕部俯仰
-            grab_ctrl_cmd->wrist_roll = SelfControlGetMotorAngle(robot->self_control, 3);  // 电机4 -> 腕部旋转
-            // grab_ctrl_cmd->elbow_roll = SelfControlGetPotAngle(robot->self_control, 0);    // 电位器 -> 肘部旋转
+            grab_ctrl_cmd->base_joint = SelfControlGetMotorAngle(robot->self_control, 3);  // 电机3 -> 基座关节
+            grab_ctrl_cmd->elbow_pitch = SelfControlGetMotorAngle(robot->self_control, 1); // 电机1 -> 肘部俯仰
+            grab_ctrl_cmd->wrist_pitch = SelfControlGetMotorAngle(robot->self_control, 2); // 电机2 -> 腕部俯仰
+            grab_ctrl_cmd->wrist_roll = SelfControlGetMotorAngle(robot->self_control, 4);  // 电机4 -> 腕部旋转
+            grab_ctrl_cmd->elbow_roll = SelfControlGetMotorAngle(robot->self_control, 0);    // 电位器 -> 肘部旋转
         }
     }
 }
