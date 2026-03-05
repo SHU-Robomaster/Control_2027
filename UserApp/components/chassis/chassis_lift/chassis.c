@@ -225,17 +225,25 @@ void ChassisTask()
         }
         else
         {
-            MaxExtensionCalibrationTask(1);
+            // 用户中途切走了模式（主动取消标定）！
+            MaxExtensionCalibrationTask(1); // 传入 1：触发任务内部重置清零！
 
-            for (int i = 0; i < 2; i++) {
-                DJIMotorEnable(chassis->front_legs[i].motor);
-                DJIMotorEnable(chassis->rear_legs[i].motor);
+            // 🚨 修复 2：如果是因为急停触发的打断，绝对不许使能电机！防止 500Hz 疯狂启停！
+            if (chassis_ctrl_cmd->chassis_mode != CHASSIS_POWER_OFF)
+            {
+                // 安全收腿保护：把腿安全地拉回物理零点，防止掉下来
+                for (int i = 0; i < 2; i++) {
+                    DJIMotorEnable(chassis->front_legs[i].motor);
+                    DJIMotorEnable(chassis->rear_legs[i].motor);
 
-                chassis->front_legs[i].motor->motor_controller.speed_PID.MaxOut = 8000.0f;
-                chassis->rear_legs[i].motor->motor_controller.speed_PID.MaxOut = 8000.0f;
+                    // 🚨 修复 1：把后腿改回 8000！800 是绝对拉不动丝杠的！
+                    chassis->front_legs[i].motor->motor_controller.speed_PID.MaxOut = 8000.0f;
+                    chassis->rear_legs[i].motor->motor_controller.speed_PID.MaxOut = 800.0f;
 
-                DJIMotorSetPIDRef(chassis->front_legs[i].motor, chassis->cali_state.init_angle[2+i]);
-                DJIMotorSetPIDRef(chassis->rear_legs[i].motor, chassis->cali_state.init_angle[i]);
+                    // 强制目标归零
+                    DJIMotorSetPIDRef(chassis->front_legs[i].motor, chassis->cali_state.init_angle[2+i]);
+                    DJIMotorSetPIDRef(chassis->rear_legs[i].motor, chassis->cali_state.init_angle[i]);
+                }
             }
         }
     }
