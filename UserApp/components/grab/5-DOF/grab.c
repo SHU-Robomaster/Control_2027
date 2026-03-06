@@ -12,11 +12,14 @@
 #define MOTOR2006_REDUCTION_RATIO 36.0f // 2006 ecd减速比36
 
 // ==================== 【腕部差动标定参数】 ====================
-#define WRIST_CALI_SPEED 0.15f            // 标定抬升速度：每次循环增加度数 (500Hz下约75度/秒，非常平滑)
-#define WRIST_CALI_STALL_CURRENT 2000.0f  // 2006电机堵转阈值 (满载10000，6000能干脆撞墙且不伤结构)
-#define WRIST_CALI_CHECK_TICKS 250        // 0.5秒结算一次堵转 (500Hz * 0.5s)
-#define WRIST_CALI_TOLERANCE 1500.0f      // 0.5秒内允许的抖动容差度数(电机输出轴角度累积)
-
+#define WRIST_CALI_SPEED 0.15f           // 标定抬升速度：每次循环增加度数 (500Hz下约75度/秒，非常平滑)
+#define WRIST_CALI_STALL_CURRENT 2000.0f // 2006电机堵转阈值 (满载10000，6000能干脆撞墙且不伤结构)
+#define WRIST_CALI_CHECK_TICKS 250       // 0.5秒结算一次堵转 (500Hz * 0.5s)
+#define WRIST_CALI_TOLERANCE 1500.0f     // 0.5秒内允许的抖动容差度数(电机输出轴角度累积)
+#define DM_HOMING_TOLERANCE 2.0f         // 允许的物理到位误差(度)
+// 在文件开头或头文件中定义超时阈值 (假设该Task调用频率为 1ms，即 1000 = 1秒)
+#define DM_CALI_MAX_TICKS 5000    // 阶段一：大臂归零最大允许时间 5 秒
+#define WRIST_CALI_MAX_TICKS 6000 // 阶段二：腕部抬头堵转最大允许时间 6 秒
 /* Private variables ---------------------------------------------------------*/
 static GrabInstance *grab;
 static Grab_Ctrl_Cmd_s *grab_ctrl_cmd;
@@ -24,7 +27,6 @@ static float total_angle_init_L = 0;
 static float total_angle_init_R = 0;
 static float total_angle_init_Video_forward = 0;
 static float total_angle_init_Video_pitch = 0;
-
 // 全局变量，用于在 Ozone 的 Live Watch 中观察和控制
 float current_target_pose[6] = {0};
 float recorded_waypoints[20][6] = {0};
@@ -66,7 +68,6 @@ GrabInstance *GrabInit(Grab_Init_Config_s *Grab_init_config)
     grab_instance->arm->grab_dmmotor[1] = DMMotorInit(&Grab_init_config->Grab_motor_config[1]);      // v4
     grab_instance->arm->grab_dmmotor[2] = DMMotorInit(&Grab_init_config->Grab_motor_config[2]);      // v4
 
-
     // grab_instance->video->grab_djimotor[0] = DJIMotorInit(&Grab_init_config->Grab_motor_config[6]);
     // grab_instance->video->grab_djimotor[1] = DJIMotorInit(&Grab_init_config->Grab_motor_config[7]);
 
@@ -78,7 +79,6 @@ GrabInstance *GrabInit(Grab_Init_Config_s *Grab_init_config)
     osDelay(10);
     total_angle_init_L = grab->actuator->grab_djimotor[1]->measure.total_angle;
     total_angle_init_R = grab->actuator->grab_djimotor[0]->measure.total_angle;
-
 
     // total_angle_init_Video_forward = grab->video->grab_djimotor[0]->measure.total_angle;
     // total_angle_init_Video_pitch = grab->video->grab_djimotor[1]->measure.total_angle;
@@ -100,7 +100,6 @@ void GrabTask()
 {
     grab_ctrl_cmd = &grab->grab_ctrl_cmd;
 
-
     if (grab->actuator->wrist_cali.state != CALI_SUCCESS)
     {
         GrabCalibrationTask();
@@ -110,7 +109,6 @@ void GrabTask()
         grab->arm->elbow_roll = grab_ctrl_cmd->elbow_roll;
         grab->arm->elbow_pitch = grab_ctrl_cmd->elbow_pitch;
         grab->actuator->torque = grab_ctrl_cmd->torque;
-
 
         // grab->video->video_forward = grab_ctrl_cmd->video_forward;
         // grab->video->video_pitch = grab_ctrl_cmd->video_pitch;
@@ -237,7 +235,7 @@ static void Grab_Position_Calculate(GrabInstance *grab)
         total_angle_init_L + (-grab->actuator->wrist_pitch + grab->actuator->wrist_roll * BEVEL_GEAR_RATIO) *
                                  MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
 
-    // 👇 Video的独立计算（保留原注释状态）
+
     // grab->video->F_target = total_angle_init_Video_forward + grab->video->video_forward * MOTOR2006_REDUCTION_RATIO;
     // grab->video->P_target = total_angle_init_Video_pitch + grab->video->video_pitch;
 
@@ -245,88 +243,194 @@ static void Grab_Position_Calculate(GrabInstance *grab)
 }
 
 /**
- * @brief 阶段一：腕部差动抬升堵转标定任务
- * @note  Pitch向上抬，撞死在机械限位，标定该物理位置为 Pitch = 90度。
+ * @brief 两段式安全标定任务 (底层限速物理归零 -> 腕部差动抬头)
  */
 static void GrabCalibrationTask(void)
 {
     static float cali_pitch = 0.0f;
     static float last_r_angle = 0, last_l_angle = 0;
     static uint16_t block_cnt = 0;
+    static uint32_t timeout_cnt = 0; // 新增：全局超时计数器
     static uint8_t first_run = 1;
 
-    //  架构级安全补丁：急停/未使能感知与记忆擦除
+    // 🚨 两段式标定状态机
+    static GrabCaliStage_e cali_stage = CALI_STAGE_DM_WAIT_ZERO;
+
+    // 1. 急停/未使能感知与记忆擦除
     if (grab_ctrl_cmd->grab_mode == GRAB_POWER_OFF)
     {
         first_run = 1;
         block_cnt = 0;
+        timeout_cnt = 0; // 重置超时
+        cali_stage = CALI_STAGE_DM_WAIT_ZERO;
         return;
     }
 
+    // 2. 首次运行初始化
     if (first_run)
     {
-        // 使能瞬间，立刻记录当前的下垂坐标作为临时起跑线
+        // 记录手腕 2006 的下垂坐标作为临时起跑线
         total_angle_init_R = grab->actuator->grab_djimotor[0]->measure.total_angle;
         total_angle_init_L = grab->actuator->grab_djimotor[1]->measure.total_angle;
         last_r_angle = total_angle_init_R;
         last_l_angle = total_angle_init_L;
         cali_pitch = 0.0f;
+
+        timeout_cnt = 0;
+        cali_stage = CALI_STAGE_DM_WAIT_ZERO; // 从第一阶段开始
         first_run = 0;
     }
 
-    // 1. 让虚拟的 Pitch 角度不断增加 (抬头向上抬升)，强制 Roll 保持 0
-    cali_pitch += WRIST_CALI_SPEED;
-
-    // 2. 根据运动学正解，强行覆写 2006 的底层目标位置
-    grab->actuator->R_target = total_angle_init_R + (cali_pitch) * MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
-    grab->actuator->L_target = total_angle_init_L + (-cali_pitch) * MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
-
-    // 3. 双重堵转检测逻辑
-    block_cnt++;
-    if (block_cnt >= WRIST_CALI_CHECK_TICKS)
+    // 3. 核心状态机 (使用 Switch 结构更清晰)
+    switch (cali_stage)
     {
-        float curr_r = grab->actuator->grab_djimotor[0]->measure.total_angle;
-        float curr_l = grab->actuator->grab_djimotor[1]->measure.total_angle;
+    // ==============================================================
+    // 阶段一：大臂归零 (依赖底层速度环平滑，读取真实物理角度判断到位)
+    // ==============================================================
+    case CALI_STAGE_DM_WAIT_ZERO: {
+        timeout_cnt++; // 累加超时计时
 
-        float diff_r = fabsf(curr_r - last_r_angle);
-        float diff_l = fabsf(curr_l - last_l_angle);
+        // 1. 直接下发绝对 0 度目标，依靠底层速度环截幅平滑
+        grab_ctrl_cmd->base_joint = 0.0f;
+        grab_ctrl_cmd->elbow_pitch = 0.0f;
+        grab_ctrl_cmd->elbow_roll = 0.0f;
 
-        float curr_amp_r = fabsf((float)grab->actuator->grab_djimotor[0]->measure.real_current);
-        float curr_amp_l = fabsf((float)grab->actuator->grab_djimotor[1]->measure.real_current);
+        // 🚨 2. 大臂展开期间，强行锁死手腕 2006 在原角度防干涉！
+        grab->actuator->R_target = total_angle_init_R;
+        grab->actuator->L_target = total_angle_init_L;
 
-        // 检测到双边电机微小位移 + 大电流
-        if (diff_r < WRIST_CALI_TOLERANCE && diff_l < WRIST_CALI_TOLERANCE &&
-            curr_amp_r > WRIST_CALI_STALL_CURRENT && curr_amp_l > WRIST_CALI_STALL_CURRENT)
+        // 3. 读取真实的物理姿态
+        float curr_base = grab->arm->grab_dmmotor[0]->measure.total_angle * RAD_2_DEGREE;
+        float curr_elbow_r = grab->arm->grab_dmmotor[1]->measure.total_angle * RAD_2_DEGREE;
+        float curr_elbow_p = grab->arm->grab_dmmotor[2]->measure.total_angle * RAD_2_DEGREE;
+
+        // 4. 到位检测
+        if (fabsf(curr_base) < DM_HOMING_TOLERANCE && fabsf(curr_elbow_r) < DM_HOMING_TOLERANCE &&
+            fabsf(curr_elbow_p) < DM_HOMING_TOLERANCE)
         {
-            // 💥 撞死限位！物理姿态即为绝对的 Pitch = +90度！
-            // 逆向解算真实的初始零点 (Pitch=0, Roll=0 时的物理原点)
-            float ratio_multiplier = MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
+            LOGINFO("[GRAB] DM Motors reached 0. Starting DJI Wrist Cali.");
+            timeout_cnt = 0; // 成功进入下一阶段，清空超时计数
+            cali_stage = CALI_STAGE_WRIST_STALL;
+        }
+        // 5. 超时判定！如果底盘或机构卡住，防止无限硬怼
+        else if (timeout_cnt > DM_CALI_MAX_TICKS)
+        {
+            LOGERROR("[GRAB_CALI] TIMEOUT! DM Arm failed to reach 0.");
+            cali_stage = CALI_STAGE_ERROR;
+        }
+        break;
+    }
 
-            total_angle_init_R = curr_r - (90.0f * ratio_multiplier);
-            total_angle_init_L = curr_l - (-90.0f * ratio_multiplier);
+    // ==============================================================
+    // 阶段二：腕部差动抬头撞墙标定 (DJI Calibration)
+    // ==============================================================
+    case CALI_STAGE_WRIST_STALL: {
+        timeout_cnt++; // 累加超时计时
 
-            // 更新状态机，宣告标定大功告成
-            grab->actuator->wrist_cali.state = CALI_SUCCESS;
+        // 确保 DM 电机死死定在 0 度安全姿态
+        grab_ctrl_cmd->base_joint = 0.0f;
+        grab_ctrl_cmd->elbow_pitch = 0.0f;
+        grab_ctrl_cmd->elbow_roll = 0.0f;
 
-            // 💡 终极防抽搐：强制将遥控器当前目标对齐真实姿态，消除标定期间人为碰触键鼠产生的误差！
-            grab_ctrl_cmd->wrist_pitch = 90.0f;
-            grab_ctrl_cmd->wrist_roll = 0.0f;
+        // 腕部虚拟 Pitch 角度不断增加
+        cali_pitch += WRIST_CALI_SPEED;
 
-            LOGINFO("[GRAB] Wrist Pitch Calibration SUCCESS! Limit is exactly 90 deg.");
+        // 强行覆写 2006 目标位置
+        grab->actuator->R_target = total_angle_init_R + (cali_pitch)*MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
+        grab->actuator->L_target = total_angle_init_L + (-cali_pitch) * MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
+
+        // 堵转特征累积检测逻辑
+        block_cnt++;
+        if (block_cnt >= WRIST_CALI_CHECK_TICKS)
+        {
+            float curr_r = grab->actuator->grab_djimotor[0]->measure.total_angle;
+            float curr_l = grab->actuator->grab_djimotor[1]->measure.total_angle;
+
+            float diff_r = fabsf(curr_r - last_r_angle);
+            float diff_l = fabsf(curr_l - last_l_angle);
+
+            float curr_amp_r = fabsf((float)grab->actuator->grab_djimotor[0]->measure.real_current);
+            float curr_amp_l = fabsf((float)grab->actuator->grab_djimotor[1]->measure.real_current);
+
+            // 检测到双边电机微小位移 + 大电流
+            if (diff_r < WRIST_CALI_TOLERANCE && diff_l < WRIST_CALI_TOLERANCE &&
+                curr_amp_r > WRIST_CALI_STALL_CURRENT && curr_amp_l > WRIST_CALI_STALL_CURRENT)
+            {
+                // 💥 撞死限位！逆向解算真实的初始零点
+                float ratio_multiplier = MOTOR2006_REDUCTION_RATIO * PULLEY_GEAR_RATIO;
+
+                total_angle_init_R = curr_r - (90.0f * ratio_multiplier);
+                total_angle_init_L = curr_l - (-90.0f * ratio_multiplier);
+
+                // 更新标定系统状态
+                grab->actuator->wrist_cali.state = CALI_SUCCESS;
+
+                // 强制对齐防抽搐
+                grab_ctrl_cmd->base_joint = 0.0f;
+                grab_ctrl_cmd->elbow_pitch = 0.0f;
+                grab_ctrl_cmd->elbow_roll = 0.0f;
+                grab_ctrl_cmd->wrist_pitch = 90.0f;
+                grab_ctrl_cmd->wrist_roll = 0.0f;
+
+                LOGINFO("[GRAB] Wrist Cali SUCCESS! Limit is 90 deg.");
+                cali_stage = CALI_STAGE_DONE; // 切换到完成态
+            }
+
+            last_r_angle = curr_r;
+            last_l_angle = curr_l;
+            block_cnt = 0;
         }
 
-        last_r_angle = curr_r;
-        last_l_angle = curr_l;
-        block_cnt = 0;
+        // 超时判定！防止 2006 齿轮滑丝或编码器异常导致一直推
+        if (timeout_cnt > WRIST_CALI_MAX_TICKS && cali_stage != CALI_STAGE_DONE)
+        {
+            LOGERROR("[GRAB_CALI] TIMEOUT! Wrist stall not detected.");
+            cali_stage = CALI_STAGE_ERROR;
+        }
+        break;
+    }
+
+    // ==============================================================
+    // 阶段三：标定完成正常工作态
+    // ==============================================================
+    case CALI_STAGE_DONE: {
+        // 标定完成了，可以直接 return 或者执行一些结束后的保持逻辑
+        // 比如什么都不做，将控制权彻底交给主控 Task
+        return;
+    }
+
+    // ==============================================================
+    // 阶段四：异常超时保护态 (类似底盘脱困/断电)
+    // ==============================================================
+    case CALI_STAGE_ERROR: {
+        // 发生异常了，切断动力或者让目标值归位，防止乱转烧毁电机
+        grab_ctrl_cmd->base_joint = 0.0f;
+        grab_ctrl_cmd->elbow_pitch = 0.0f;
+        grab_ctrl_cmd->elbow_roll = 0.0f;
+
+        // 手腕退回初始下垂点，或者直接给 0 电流卸力
+        grab->actuator->R_target = total_angle_init_R;
+        grab->actuator->L_target = total_angle_init_L;
+
+        // 可以给外层状态机发一个异常信号，例如要求重新按一下遥控器复位
+        // grab->actuator->wrist_cali.state = CALI_ERROR;
+
+        return; // 停在报错状态，等待重新拨杆上电（触发 GRAB_POWER_OFF 重置）
+    }
+
+    default:
+        cali_stage = CALI_STAGE_ERROR;
+        break;
     }
 }
 
-/**
+/*
  * @brief 机械臂目标姿态记录任务 (Ozone 专用版)
  */
 static void Grab_Record_Task(void)
 {
-    if (grab == NULL || grab->arm == NULL || grab->actuator == NULL) return;
+    if (grab == NULL || grab->arm == NULL || grab->actuator == NULL)
+        return;
 
     current_target_pose[0] = grab->arm->base_joint;
     current_target_pose[1] = grab->arm->elbow_roll;
@@ -339,7 +443,8 @@ static void Grab_Record_Task(void)
     {
         if (point_index < 20)
         {
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 6; i++)
+            {
                 recorded_waypoints[point_index][i] = current_target_pose[i];
             }
             point_index++;

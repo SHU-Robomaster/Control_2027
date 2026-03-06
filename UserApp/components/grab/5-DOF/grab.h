@@ -22,6 +22,12 @@ typedef enum {
     CALI_SUCCESS      // 校准成功
 } Cali_State_e;
 
+typedef enum {
+    CALI_STAGE_DM_WAIT_ZERO = 0, // 0: 阶段一 - DM大臂等待物理归零
+    CALI_STAGE_WRIST_STALL  = 1, // 1: 阶段二 - 2006腕部抬头堵转检测
+    CALI_STAGE_DONE         = 2, // 2: 标定大功告成
+    CALI_STAGE_ERROR        = 3  // 3: 标定超时或异常
+} GrabCaliStage_e;
 typedef struct {
     Cali_State_e state;
     float min_total_angle;
