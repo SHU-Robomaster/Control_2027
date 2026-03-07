@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define SELF_CONTROL_FRAME_SIZE 117u // 接收缓冲区大小
+#define SELF_CONTROL_FRAME_SIZE 39u // 接收缓冲区大小
 #define ROBOT_INTERACTIVE_DATA_CMD_ID 0x0302
 
 // 下位机协议参数（与下位机 protocol_packed 固定 data_length=30 一致）
@@ -15,7 +15,7 @@
 #define SC_HEADER_LEN 5u // SOF(1)+len(2)+seq(1)+crc8(1)
 #define SC_CMD_LEN 2u
 #define SC_CRC16_LEN 2u
-#define SC_MAX_DATA_LEN 30u  // 与下位机有效数据大小一致
+#define SC_MAX_DATA_LEN 26u  // 与下位机有效数据大小一致
 
 // 流式缓存：用来拼帧、处理粘包/拆包
 #define SC_CACHE_SIZE 256u
