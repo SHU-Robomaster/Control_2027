@@ -15,7 +15,7 @@
 #define SC_HEADER_LEN 5u // SOF(1)+len(2)+seq(1)+crc8(1)
 #define SC_CMD_LEN 2u
 #define SC_CRC16_LEN 2u
-#define SC_MAX_DATA_LEN 30u
+#define SC_MAX_DATA_LEN 26u  // 与下位机有效数据大小一致
 
 // 流式缓存：用来拼帧、处理粘包/拆包
 #define SC_CACHE_SIZE 256u
