@@ -8,7 +8,7 @@
 RobotInstance* robot = NULL;
 static HighSpeedInstance* hs = NULL;
 static RC_ctrl_t* rc_data = NULL;
-
+float track_ref;
 // 辅助：死区处理
 static float GetStickSpeed(int16_t stick, float max_speed) {
   if (abs(stick) < 50) return 0.0f;
@@ -57,7 +57,7 @@ void RobotInit(void) {
 void HighSpeedDebugHandler(void) {
   DJIMotorOuterLoop(hs->track_motor, SPEED_LOOP);
   // 左摇杆控制速度，用于测试或手动复位
-  float track_ref = GetStickSpeed(rc_data->rc.rocker_l1, 60000.0f);
+  track_ref = GetStickSpeed(rc_data->rc.rocker_l1, 70000.0f);
   DJIMotorSetPIDRef(hs->track_motor, track_ref);
 
 //  // 切到 Debug 就重置校准状态，防止误操作
@@ -182,7 +182,6 @@ void RobotTask(void) {
         // 如果还没收到电机数据，就直接 return，不要执行后面的 PID 计算
         // 等下一轮循环再来看
         DJIMotorTask();
-        return;
       }
     }
     // 读取左侧拨杆状态 (switch_left)
@@ -232,15 +231,15 @@ void RobotTask(void) {
   // 状态机切换逻辑 (仿照 Dart)
   // -------------------------------------------
   // 下档：Debug (复位/手动)
-  if (switch_is_down(rc_data->rc.switch_right)) {
+  if (rc_data->rc.switch_right==2) {
     robot->current_mode = MODE_HS_DEBUG;
   }
   // 中档：校准 (自动找零)
-  else if (switch_is_mid(rc_data->rc.switch_right)) {
+  else if (rc_data->rc.switch_right==3) {
     robot->current_mode = MODE_HS_CALI;
   }
   // 上档：自动 (往复跑)
-  else if (switch_is_up(rc_data->rc.switch_right)) {
+  else if (rc_data->rc.switch_right==1) {
     robot->current_mode = MODE_HS_AUTO;
   }
 

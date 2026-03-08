@@ -10,7 +10,7 @@
 
 /* ================= 运动参数 ================= */
 // 你测出来的 3米行程 (Delta ECD)
-#define TRACK_DISTANCE_DELTA  158000.0f //161700
+#define TRACK_DISTANCE_DELTA  272000.0f //161700
 // 6020 恒定转速 (0.4 rev/s)
 // 0.4 * 360 = 144 deg/s
 #define SPIN_TARGET_SPEED     300.0f //改这个 目标252 改大一下
@@ -35,12 +35,12 @@
       .controller_param_init_config = {                                              \
           .speed_PID = {                                                             \
               .Kp = 2.0f, .Ki = 0.0f, .Kd = 0.0f,                                    \
-              .MaxOut = 16000.0f, .IntegralLimit = 5000.0f,                                            \
+              .MaxOut = 30000.0f, .IntegralLimit = 8000.0f,                                            \
               .Improve = PID_Integral_Limit | PID_Trapezoid_Intergral | PID_ErrorHandle, \
           },                                                                         \
           .angle_PID = {                                                             \
-              .Kp = 8.0f, .Ki = 0.0f, .Kd = 0.0f,                                    \
-              .MaxOut = 50000.0f, /* 限制自动模式最大速度45000 */                           \
+              .Kp = 10.0f, .Ki = 0.0f, .Kd = 0.0f,                                    \
+              .MaxOut = 100000.0f, /* 限制自动模式最大速度45000 */                           \
               .Improve = PID_Integral_Limit,                                         \
           },                                                                         \
       },                                                                             \
