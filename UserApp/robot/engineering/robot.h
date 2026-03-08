@@ -14,15 +14,17 @@
 typedef enum
 {
     ROBOT_POWER_OFF = 0,
-    ROBOT_POWER_ON,
+    ROBOT_POWER_ON,          // 正常行车模式
+    ROBOT_EXCHANGE_MODE,     // 兑换模式
+    ROBOT_CLIMB_MODE,        // 上台阶模式
     ROBOT_EMERGENCY_STOP
 } Robot_Mode_e;
-
 
 // 添加机械臂控制模式枚举
 typedef enum {
     GRAB_CONTROL_KEYBOARD = 0,    // 键鼠控制模式
-    GRAB_CONTROL_CUSTOM          // 自定义控制器角度控制模式
+    GRAB_CONTROL_CUSTOM,
+    GRAB_CONTROL_HALF_AUTO// 自定义控制器角度控制模式
 } GrabControlMode_e;
 
 typedef struct

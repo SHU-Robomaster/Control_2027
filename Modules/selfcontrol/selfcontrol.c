@@ -15,7 +15,7 @@
 #define SC_HEADER_LEN 5u // SOF(1)+len(2)+seq(1)+crc8(1)
 #define SC_CMD_LEN 2u
 #define SC_CRC16_LEN 2u
-#define SC_MAX_DATA_LEN 26u  // 与下位机有效数据大小一致
+#define SC_MAX_DATA_LEN 30u
 
 // 流式缓存：用来拼帧、处理粘包/拆包
 #define SC_CACHE_SIZE 256u
@@ -175,10 +175,15 @@ static bool parse_custom_controller_data(const uint8_t *packed_data, uint16_t pa
     {
         unpacked_data->motors[i].id = data_ptr[1 + i * 5];
         int16_t angle_raw = ((int16_t)data_ptr[3 + i * 5] << 8) | data_ptr[2 + i * 5];
-        unpacked_data->motors[i].angle = (float)angle_raw / 20.0f;
+        unpacked_data->motors[i].angle = (float)angle_raw / 100.0f;
         unpacked_data->motors[i].is_online = data_ptr[5 + i * 5];
         // 扭矩状态字段已移除，保留为预留字节
     }
+        
+    // 解析夹爪状态 - 第 27 字节（索引 26）
+    // 0: 关闭，1: 打开
+    unpacked_data->gripper_opened = data_ptr[26];
+        
     return true;
 }
 

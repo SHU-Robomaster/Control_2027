@@ -18,7 +18,7 @@ file(GLOB_RECURSE ROBOT_SOURCES
         "${CMAKE_SOURCE_DIR}/UserApp/components/chassis/${CHASSIS_TYPE}/*.c"
         "${CMAKE_SOURCE_DIR}/UserApp/components/grab/${Grab_TYPE}/*.c"
         "${CMAKE_SOURCE_DIR}/UserApp/components/gantry/*.c"
-        "${CMAKE_SOURCE_DIR}/UserApp/components/semi_automatic/half_auto.c"
+        "${CMAKE_SOURCE_DIR}/UserApp/components/semi_automatic/*.c"
 )
 
 # Add the robot source files to the global SOURCES list
