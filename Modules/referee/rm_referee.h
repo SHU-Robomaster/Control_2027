@@ -90,4 +90,10 @@ referee_info_t *RefereeInit(UART_HandleTypeDef *referee_usart_handle);
  */
 void RefereeSend(uint8_t *send, uint16_t tx_len);
 
+/**
+ * @brief 获取裁判系统数据
+ * @return referee_info_t* 裁判系统数据指针
+ */
+referee_info_t* GetRefereeInfo(void);
+
 #endif // !REFEREE_H
