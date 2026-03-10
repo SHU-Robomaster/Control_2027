@@ -49,8 +49,10 @@ static Graph_Data_t Arc_DecoDown;
 static String_Data_t UI_engineer_mode_text[3];   // 机器人模式显示 (G 键控制)
 static String_Data_t UI_grab_control_text[3];    // 机械臂控制模式显示 (F 键控制)
 static String_Data_t UI_gripper_status_text[2];  // 夹爪状态显示
-static Graph_Data_t UI_motor_angle_bar[5];       // 5 个电机角度条
-static String_Data_t UI_motor_angle_value[5];    // 5 个电机角度数值
+static String_Data_t UI_motor_angle_name[5];     // 5 个控制器电机名称标签
+static String_Data_t UI_motor_angle_value[6];    // 5 个控制器电机角度数值 + 1 个标题
+static String_Data_t UI_arm_angle_name[5];       // 5 个机械臂关节名称标签
+static String_Data_t UI_arm_angle_value[6];      // 5 个机械臂关节角度数值 + 1 个标题
 
 typedef enum
 {
@@ -84,7 +86,8 @@ typedef struct
     Robot_Mode_e robot_mode;         // 机器人模式 (G 键控制): 0-断电，1-行车，2-兑换，3-上台阶，4-急停
     GrabControlMode_e grab_control_mode;  // 机械臂控制模式 (F 键控制): 0-键鼠，1-自定义，2-半自动
     uint8_t gripper_opened;          // 夹爪状态：0-关闭，1-打开
-    float motor_angles[5];           // 5 个电机的角度
+    float motor_angles[5];           // 5 个控制器的角度
+    float arm_angles[5];             // 5 个机械臂关节角度
 
     // 上一次的模式，用于 flag 判断
     Chassis_Mode_e chassis_last_mode;
@@ -93,7 +96,8 @@ typedef struct
     Robot_Mode_e last_robot_mode;           // 上一次机器人模式
     GrabControlMode_e last_grab_control_mode;  // 上一次机械臂控制模式
     uint8_t last_gripper_opened;            // 上一次夹爪状态
-    float last_motor_angles[5];             // 上一次电机角度
+    float last_motor_angles[5];             // 上一次控制器电机角度
+    float last_arm_angles[5];               // 上一次机械臂关节角度
 } Referee_Interactive_info_t;
 
 static Referee_Interactive_info_t interactive_data;
@@ -144,6 +148,20 @@ static void UIChangeCheck(Referee_Interactive_info_t *_Interactive_data)
             break;
         }
     }
+    
+    // 机械臂关节角度变化检测 (任意一个关节角度变化超过 1 度)
+    for (int i = 0; i < 5; i++)
+    {
+        if (fabsf(_Interactive_data->arm_angles[i] - _Interactive_data->last_arm_angles[i]) > 1.0f)
+        {
+            _Interactive_data->Referee_Interactive_Flag.arm_angle_flag = 1;
+            for (int j = 0; j < 5; j++)
+            {
+                _Interactive_data->last_arm_angles[j] = _Interactive_data->arm_angles[j];
+            }
+            break;
+        }
+    }
 }
 
 // UI更新函数
@@ -152,22 +170,28 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
     // 更新底盘状态
     if (interactive_data->Referee_Interactive_Flag.chassis_flag == 1)
     {
-        char *chassis_str;
+    char *chassis_str;
         switch(interactive_data->chassis_mode)
         {
             case CHASSIS_POWER_OFF:
-                chassis_str = "PowerOff";
+         chassis_str = "PowerOff";
                 break;
-            case CHASSIS_FOLLOW:
-                chassis_str = "Follow";
+            case CHASSIS_CALIBRATING:
+         chassis_str = "Calibrating";
+                break;
+            case CHASSIS_CLIMB_IDLE:
+            case CHASSIS_CLIMB_BOTH_EXTEND:
+            case CHASSIS_CLIMB_FRONT_RETRACT:
+            case CHASSIS_CLIMB_ALL_RETRACT:
+         chassis_str = "Climb";
                 break;
             default:
-                chassis_str = "unknown";
+         chassis_str = "unknown";
                 break;
         }
         UICharDraw(&UI_State_dyn[0], "sd0", UI_Graph_Change, 8, UI_Color_Main, 15, 2, 270, 750, chassis_str);
         UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[0]);
-        interactive_data->Referee_Interactive_Flag.chassis_flag = 0;
+    interactive_data->Referee_Interactive_Flag.chassis_flag = 0;
     }
       
       // === 工程机器人 UI 刷新 ===
@@ -258,34 +282,25 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
           interactive_data->Referee_Interactive_Flag.gripper_flag = 0;
       }
 
-      // 4. 5 个电机角度显示
+      // 4. 5 个电机角度显示（仅文字）
       if (interactive_data->Referee_Interactive_Flag.motor_angle_flag == 1)
       {
-          for (int i = 0; i < 5; i++)
-          {
-              // 绘制角度条背景框
-              UIRectangleDraw(&UI_motor_angle_bar[i], "mb0", UI_Graph_Change, 7, UI_Color_White, 2,
-                             100 + i * 120, 220, 200 + i * 120, 240);
-
-              // 绘制角度数值
-              char angle_buf[10];
-              snprintf(angle_buf, sizeof(angle_buf), "%.1f°", interactive_data->motor_angles[i]);
-              UICharDraw(&UI_motor_angle_value[i], "mv0", UI_Graph_Change, 7, UI_Color_Green, 16, 2,
-                        100 + i * 120, 250, angle_buf);
-          }
-
-          // 批量发送图形更新
-          UIGraphRefresh(&referee_recv_info->referee_id, 5,
-                        UI_motor_angle_bar[0], UI_motor_angle_bar[1], UI_motor_angle_bar[2],
-                        UI_motor_angle_bar[3], UI_motor_angle_bar[4]);
-
-          // 发送文字更新
-          for (int i = 0; i < 5; i++)
-          {
-              UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[i]);
-          }
-
-          interactive_data->Referee_Interactive_Flag.motor_angle_flag = 0;
+       for (int i = 0; i < 5; i++)
+        {
+            // 绘制角度数值
+      char angle_buf[10];
+            snprintf(angle_buf, sizeof(angle_buf), "%.1f°", interactive_data->motor_angles[i]);
+            UICharDraw(&UI_motor_angle_value[i], "ma0", UI_Graph_Change, 7, UI_Color_Green, 16, 2,
+                     100 + i * 120, 230, angle_buf);
+        }
+             
+       // 发送文字更新（角度值）
+       for (int i = 0; i < 5; i++)
+        {
+           UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[i]);
+        }
+              
+    interactive_data->Referee_Interactive_Flag.motor_angle_flag = 0;
       }
 }
 
@@ -330,29 +345,42 @@ void MyUIInit()
     UICharDraw(&UI_motor_angle_value[5], "mt0", UI_Graph_ADD, 7, UI_Color_Cyan, 18, 3, 100, 190, "Motor Angles:");
     UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[5]);
     
-    // 初始化 5 个电机角度条和数值
-    const char* motor_names[] = {"Base", "Elbow R", "Elbow P", "Wrist P", "Wrist R"};
-    for (int i = 0; i < 5; i++)
-    {
-        // 绘制角度条背景框
-        UIRectangleDraw(&UI_motor_angle_bar[i], "mb0", UI_Graph_ADD, 7, UI_Color_White, 2, 
-                       100 + i * 120, 220, 200 + i * 120, 240);
-        
-        // 绘制电机名称标签
-        UICharDraw(&UI_motor_angle_value[i], "mv0", UI_Graph_ADD, 7, UI_Color_Yellow, 14, 2, 
-                  100 + i * 120, 200, motor_names[i]);
-    }
-    
-    // 批量发送图形更新
-    UIGraphRefresh(&referee_recv_info->referee_id, 5, 
-                  UI_motor_angle_bar[0], UI_motor_angle_bar[1], UI_motor_angle_bar[2], 
-                  UI_motor_angle_bar[3], UI_motor_angle_bar[4]);
-    
-    // 发送文字更新
-    for (int i = 0; i < 5; i++)
-    {
-        UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[i]);
-    }
+    // 初始化 5 个电机角度数值（仅文字，无进度条）
+   const char* motor_names[] = {"Base", "Elbow R", "Elbow P", "Wrist P", "Wrist R"};
+   for (int i = 0; i < 5; i++)
+   {
+       // 绘制电机名称标签
+    char graph_name[4];
+     snprintf(graph_name, sizeof(graph_name), "n%d", i);  // 生成唯一图形名：n0, n1, n2, n3, n4
+       UICharDraw(&UI_motor_angle_name[i], graph_name, UI_Graph_ADD, 7, UI_Color_Yellow, 14, 2, 
+                100 + i * 120, 200, motor_names[i]);
+   }
+   
+   // 发送文字更新
+   for (int i = 0; i < 5; i++)
+   {
+       UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[i]);
+   }
+   
+   // === 添加第二组：机械臂关节角度显示（仅文字，无进度条） ===
+   UICharDraw(&UI_arm_angle_value[5], "at0", UI_Graph_ADD, 7, UI_Color_Cyan, 18, 3, 100, 260, "Arm Angles:");
+   UICharRefresh(&referee_recv_info->referee_id, UI_arm_angle_value[5]);
+   
+   const char* arm_joint_names[] = {"Base", "Elbow R", "Elbow P", "Wrist P", "Wrist R"};
+   for (int i = 0; i < 5; i++)
+   {
+       // 绘制关节名称标签
+    char graph_name[4];
+     snprintf(graph_name, sizeof(graph_name), "a%d", i);  // 生成唯一图形名：a0, a1, a2, a3, a4
+       UICharDraw(&UI_arm_angle_name[i], graph_name, UI_Graph_ADD, 7, UI_Color_Yellow, 14, 2,
+                 100 + i * 120, 270, arm_joint_names[i]);
+   }
+   
+   // 发送文字更新
+   for (int i = 0; i < 5; i++)
+   {
+       UICharRefresh(&referee_recv_info->referee_id, UI_arm_angle_value[i]);
+   }
 }
 
 // 实现缺失的UITask函数
@@ -382,17 +410,37 @@ void UITask()
     }
         
     // 获取 5 个电机角度 (从自定义控制器)
-    for (int i = 0; i < 5; i++)
+    if (robotdata->self_control != NULL)
     {
-        if (robotdata->self_control != NULL && 
-            robotdata->self_control->unpacked_data.motors[i].is_online)
+  interactive_data.motor_angles[0] = robotdata->self_control->unpacked_data.motors[3].angle; // Base
+  interactive_data.motor_angles[1] = robotdata->self_control->unpacked_data.motors[0].angle; // Elbow Roll
+  interactive_data.motor_angles[2] = robotdata->self_control->unpacked_data.motors[1].angle; // Elbow Pitch
+  interactive_data.motor_angles[3] = robotdata->self_control->unpacked_data.motors[2].angle; // Wrist Pitch
+  interactive_data.motor_angles[4] = robotdata->self_control->unpacked_data.motors[4].angle; // Wrist Roll
+    }
+    else
+    {
+       for (int i = 0; i < 5; i++)
         {
-            interactive_data.motor_angles[i] = robotdata->self_control->unpacked_data.motors[i].angle;
+     interactive_data.motor_angles[i] = 0.0f;
         }
-        else
-        {
-            interactive_data.motor_angles[i] = 0.0f;
-        }
+    }
+    
+    // 获取 5 个机械臂关节角度 (从机械臂模块)
+    if (robotdata->grab != NULL && robotdata->grab->arm != NULL)
+    {
+     interactive_data.arm_angles[0] = robotdata->grab->arm->base_joint;     // 基座旋转
+     interactive_data.arm_angles[1] = robotdata->grab->arm->elbow_roll;     // 肘部旋转
+     interactive_data.arm_angles[2] = robotdata->grab->arm->elbow_pitch;    // 肘部俯仰
+     interactive_data.arm_angles[3] = robotdata->grab->actuator->wrist_pitch;  // 腕部俯仰 (需要根据实际硬件调整)
+     interactive_data.arm_angles[4] = robotdata->grab->actuator->wrist_roll;  // 腕部旋转 (需要根据实际硬件调整)
+    }
+    else
+    {
+       for (int i = 0; i < 5; i++)
+       {
+        interactive_data.arm_angles[i] = 0.0f;
+       }
     }
 
     // 检查是否有变化

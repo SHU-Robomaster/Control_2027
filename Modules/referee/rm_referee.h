@@ -64,10 +64,11 @@ typedef struct
     uint32_t yaw_flag : 1;
         
     // === 工程机器人专用 flag ===
-    uint32_t robot_mode_flag : 1;    // 机器人模式变化 (G 键控制)
-    uint32_t grab_control_flag : 1;  // 机械臂控制模式变化 (F 键控制)
-    uint32_t gripper_flag : 1;       // 夹爪状态变化
-    uint32_t motor_angle_flag : 1;   // 电机角度变化
+  uint32_t robot_mode_flag : 1;    // 机器人模式变化 (G 键控制)
+  uint32_t grab_control_flag : 1;  // 机械臂控制模式变化 (F 键控制)
+  uint32_t gripper_flag : 1;       // 夹爪状态变化
+  uint32_t motor_angle_flag : 1;   // 自定义控制器电机角度变化
+  uint32_t arm_angle_flag : 1;     // 机械臂关节角度变化
 } Referee_Interactive_Flag_t;
 
 
