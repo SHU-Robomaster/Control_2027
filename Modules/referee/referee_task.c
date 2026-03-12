@@ -204,7 +204,7 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
           switch (interactive_data->robot_mode)
           {
               case ROBOT_POWER_OFF:
-                  mode_str = "PWR OFF";
+                  mode_str = "POWER OFF";
                   mode_color = UI_Color_Purplish_red;
                   break;
               case ROBOT_POWER_ON:
@@ -228,7 +228,7 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
                   mode_color = UI_Color_White;
                   break;
           }
-          UICharDraw(&UI_engineer_mode_text[0], "em0", UI_Graph_Change, 7, mode_color, 20, 3, 100, 100, mode_str);
+          UICharDraw(&UI_engineer_mode_text[0], "robotMode", UI_Graph_Change, 7, mode_color, 20, 3, 100, 100, mode_str);
           UICharRefresh(&referee_recv_info->referee_id, UI_engineer_mode_text[0]);
           interactive_data->Referee_Interactive_Flag.robot_mode_flag = 0;
       }
@@ -257,7 +257,7 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
                   ctrl_color = UI_Color_White;
                   break;
           }
-          UICharDraw(&UI_grab_control_text[0], "gc0", UI_Graph_Change, 7, ctrl_color, 18, 2, 100, 140, ctrl_str);
+          UICharDraw(&UI_grab_control_text[0], "grabCtl", UI_Graph_Change, 7, ctrl_color, 18, 2, 100, 140, ctrl_str);
           UICharRefresh(&referee_recv_info->referee_id, UI_grab_control_text[0]);
           interactive_data->Referee_Interactive_Flag.grab_control_flag = 0;
       }
@@ -277,7 +277,7 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
               gripper_str = "CLOSED";
               gripper_color = UI_Color_Pink;
           }
-          UICharDraw(&UI_gripper_status_text[0], "gs0", UI_Graph_Change, 7, gripper_color, 18, 2, 100, 180, gripper_str);
+          UICharDraw(&UI_gripper_status_text[0], "gripSt", UI_Graph_Change, 7, gripper_color, 18, 2, 100, 180, gripper_str);
           UICharRefresh(&referee_recv_info->referee_id, UI_gripper_status_text[0]);
           interactive_data->Referee_Interactive_Flag.gripper_flag = 0;
       }
@@ -285,13 +285,15 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
       // 4. 5 个电机角度显示（仅文字）
       if (interactive_data->Referee_Interactive_Flag.motor_angle_flag == 1)
       {
-       for (int i = 0; i < 5; i++)
+      for (int i = 0; i < 5; i++)
         {
             // 绘制角度数值
-      char angle_buf[10];
+   char angle_buf[10];
+   char graph_name[8];
+     snprintf(graph_name, sizeof(graph_name), "motAngle%d", i);  // 生成唯一图形名：motAngle0~motAngle4
             snprintf(angle_buf, sizeof(angle_buf), "%.1f°", interactive_data->motor_angles[i]);
-            UICharDraw(&UI_motor_angle_value[i], "ma0", UI_Graph_Change, 7, UI_Color_Green, 16, 2,
-                     100 + i * 120, 230, angle_buf);
+            UICharDraw(&UI_motor_angle_value[i], graph_name, UI_Graph_Change, 7, UI_Color_Green, 16, 2,
+                    100 + i * 120, 230, angle_buf);
         }
              
        // 发送文字更新（角度值）
@@ -300,7 +302,30 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
            UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[i]);
         }
               
-    interactive_data->Referee_Interactive_Flag.motor_angle_flag = 0;
+  interactive_data->Referee_Interactive_Flag.motor_angle_flag = 0;
+      }
+      
+      // 5. 5 个机械臂关节角度显示（仅文字）
+      if (interactive_data->Referee_Interactive_Flag.arm_angle_flag == 1)
+      {
+      for (int i = 0; i < 5; i++)
+        {
+            // 绘制角度数值
+   char angle_buf[10];
+   char graph_name[8];
+     snprintf(graph_name, sizeof(graph_name), "armVal%d", i);  // 生成唯一图形名：armVal0~armVal4
+            snprintf(angle_buf, sizeof(angle_buf), "%.1f°", interactive_data->arm_angles[i]);
+            UICharDraw(&UI_arm_angle_value[i], graph_name, UI_Graph_Change, 7, UI_Color_Green, 16, 2,
+                    100 + i * 120, 300, angle_buf);
+        }
+             
+       // 发送文字更新（角度值）
+       for (int i = 0; i < 5; i++)
+        {
+           UICharRefresh(&referee_recv_info->referee_id, UI_arm_angle_value[i]);
+        }
+              
+  interactive_data->Referee_Interactive_Flag.arm_angle_flag = 0;
       }
 }
 
@@ -321,69 +346,92 @@ void MyUIInit()
     // === 工程机器人 UI 初始化 ===
     
     // 1. 机器人模式显示 (G 键控制) - 静态标签
-    UICharDraw(&UI_engineer_mode_text[1], "em1", UI_Graph_ADD, 7, UI_Color_White, 16, 2, 100, 70, "Robot Mode:");
+    UICharDraw(&UI_engineer_mode_text[1], "robotStLbl", UI_Graph_ADD, 7, UI_Color_White, 16, 2, 100, 70, "Robot State:");
     UICharRefresh(&referee_recv_info->referee_id, UI_engineer_mode_text[1]);
-    // 动态值初始化为 PWR OFF
-    UICharDraw(&UI_engineer_mode_text[0], "em0", UI_Graph_ADD, 7, UI_Color_Purplish_red, 20, 3, 100, 100, "PWR OFF");
+    // 动态值初始化为 POWER OFF
+    UICharDraw(&UI_engineer_mode_text[0], "robotState", UI_Graph_ADD, 7, UI_Color_Purplish_red, 20, 3, 100, 100, "POWER OFF");
     UICharRefresh(&referee_recv_info->referee_id, UI_engineer_mode_text[0]);
     
     // 2. 机械臂控制模式显示 (F 键控制) - 静态标签
-    UICharDraw(&UI_grab_control_text[1], "gc1", UI_Graph_ADD, 7, UI_Color_White, 16, 2, 100, 110, "Grab Control:");
+    UICharDraw(&UI_grab_control_text[1], "ctrlSrcLbl", UI_Graph_ADD, 7, UI_Color_White, 16, 2, 100, 110, "Control Source:");
     UICharRefresh(&referee_recv_info->referee_id, UI_grab_control_text[1]);
     // 动态值初始化为 KEYBOARD
-    UICharDraw(&UI_grab_control_text[0], "gc0", UI_Graph_ADD, 7, UI_Color_Green, 18, 2, 100, 140, "KEYBOARD");
+    UICharDraw(&UI_grab_control_text[0], "ctrlSource", UI_Graph_ADD, 7, UI_Color_Green, 18, 2, 100, 140, "KEYBOARD");
     UICharRefresh(&referee_recv_info->referee_id, UI_grab_control_text[0]);
     
     // 3. 夹爪状态显示 - 静态标签
-    UICharDraw(&UI_gripper_status_text[1], "gs1", UI_Graph_ADD, 7, UI_Color_White, 16, 2, 100, 150, "Gripper:");
+    UICharDraw(&UI_gripper_status_text[1], "gripStLbl", UI_Graph_ADD, 7, UI_Color_White, 16, 2, 100, 150, "Gripper State:");
     UICharRefresh(&referee_recv_info->referee_id, UI_gripper_status_text[1]);
     // 动态值初始化为 CLOSED
-    UICharDraw(&UI_gripper_status_text[0], "gs0", UI_Graph_ADD, 7, UI_Color_Pink, 18, 2, 100, 180, "CLOSED");
+    UICharDraw(&UI_gripper_status_text[0], "gripperSt", UI_Graph_ADD, 7, UI_Color_Pink, 18, 2, 100, 180, "CLOSED");
     UICharRefresh(&referee_recv_info->referee_id, UI_gripper_status_text[0]);
     
     // 4. 电机角度显示标题
-    UICharDraw(&UI_motor_angle_value[5], "mt0", UI_Graph_ADD, 7, UI_Color_Cyan, 18, 3, 100, 190, "Motor Angles:");
+    UICharDraw(&UI_motor_angle_value[5], "ctrlAnglesTitl", UI_Graph_ADD, 7, UI_Color_Cyan, 18, 3, 100, 190, "Controller Angles:");
     UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[5]);
     
     // 初始化 5 个电机角度数值（仅文字，无进度条）
-   const char* motor_names[] = {"Base", "Elbow R", "Elbow P", "Wrist P", "Wrist R"};
+   const char* motor_names[] = {"Base", "Elbow Roll", "Elbow Pitch", "Wrist Pitch", "Wrist Roll"};
    for (int i = 0; i < 5; i++)
    {
        // 绘制电机名称标签
-    char graph_name[4];
-     snprintf(graph_name, sizeof(graph_name), "n%d", i);  // 生成唯一图形名：n0, n1, n2, n3, n4
+    char graph_name[12];
+     snprintf(graph_name, sizeof(graph_name), "motorName%d", i);  // 生成唯一图形名：motorName0~motorName4
        UICharDraw(&UI_motor_angle_name[i], graph_name, UI_Graph_ADD, 7, UI_Color_Yellow, 14, 2, 
                 100 + i * 120, 200, motor_names[i]);
+       
+       // 初始化电机角度数值为 0°
+    char angle_graph_name[12];
+     snprintf(angle_graph_name, sizeof(angle_graph_name), "motorAngle%d", i);  // 生成唯一图形名：motorAngle0~motorAngle4
+       UICharDraw(&UI_motor_angle_value[i], angle_graph_name, UI_Graph_ADD, 7, UI_Color_Green, 16, 2,
+                100 + i * 120, 230, "0.0°");
    }
    
-   // 发送文字更新
+   // 发送文字更新（电机名称）
+   for (int i = 0; i < 5; i++)
+   {
+       UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_name[i]);
+   }
+   
+   // 发送文字更新（电机角度初始值）
    for (int i = 0; i < 5; i++)
    {
        UICharRefresh(&referee_recv_info->referee_id, UI_motor_angle_value[i]);
    }
    
-   // === 添加第二组：机械臂关节角度显示（仅文字，无进度条） ===
-   UICharDraw(&UI_arm_angle_value[5], "at0", UI_Graph_ADD, 7, UI_Color_Cyan, 18, 3, 100, 260, "Arm Angles:");
+   // === 添加第二组：机械臂关节角度显示 ===
+   UICharDraw(&UI_arm_angle_value[5], "armJointTitl", UI_Graph_ADD, 7, UI_Color_Cyan, 18, 3, 100, 260, "Arm Joint Angles:");
    UICharRefresh(&referee_recv_info->referee_id, UI_arm_angle_value[5]);
    
-   const char* arm_joint_names[] = {"Base", "Elbow R", "Elbow P", "Wrist P", "Wrist R"};
+   const char* arm_joint_names[] = {"Base", "Elbow Roll", "Elbow Pitch", "Wrist Pitch", "Wrist Roll"};
    for (int i = 0; i < 5; i++)
    {
        // 绘制关节名称标签
-    char graph_name[4];
-     snprintf(graph_name, sizeof(graph_name), "a%d", i);  // 生成唯一图形名：a0, a1, a2, a3, a4
+    char graph_name[12];
+     snprintf(graph_name, sizeof(graph_name), "armJointName%d", i);  // 生成唯一图形名：armJointName0~armJointName4
        UICharDraw(&UI_arm_angle_name[i], graph_name, UI_Graph_ADD, 7, UI_Color_Yellow, 14, 2,
                  100 + i * 120, 270, arm_joint_names[i]);
+       
+       // 初始化机械臂角度数值为 0°
+    char angle_graph_name[12];
+     snprintf(angle_graph_name, sizeof(angle_graph_name), "armJointAngle%d", i);  // 生成唯一图形名：armJointAngle0~armJointAngle4
+       UICharDraw(&UI_arm_angle_value[i], angle_graph_name, UI_Graph_ADD, 7, UI_Color_Green, 16, 2,
+                100 + i * 120, 300, "0.0°");
    }
    
-   // 发送文字更新
+   // 发送文字更新（机械臂关节名称）
+   for (int i = 0; i < 5; i++)
+   {
+       UICharRefresh(&referee_recv_info->referee_id, UI_arm_angle_name[i]);
+   }
+   
+   // 发送文字更新（机械臂角度初始值）
    for (int i = 0; i < 5; i++)
    {
        UICharRefresh(&referee_recv_info->referee_id, UI_arm_angle_value[i]);
    }
 }
 
-// 实现缺失的UITask函数
 void UITask()
 {
     // 首次运行时初始化指针
@@ -392,10 +440,7 @@ void UITask()
     // }
 
     // 更新交互数据（模拟从系统其他部分获取数据）
-    // 这些值应该从实际的机器人系统中获取
     interactive_data.chassis_mode = robotdata->chassis->chassis_ctrl_cmd.chassis_mode;
-        
-    // === 获取工程机器人数据 ===
     interactive_data.robot_mode = robotdata->robot_mode;  // 机器人模式 (G 键控制)
     interactive_data.grab_control_mode = GetGrabControlMode();  // 机械臂控制模式 (F 键控制)
         
