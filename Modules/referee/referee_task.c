@@ -40,12 +40,12 @@ static void DeterminRobotID()
 static Graph_Data_t UI_shoot_line[10]; // 射击准线
 static Graph_Data_t UI_drone_width_line[2]; //车辆示宽线
 static Graph_Data_t UI_shoot_dir_circle[3]; //射击中心圆
-static Graph_Data_t UI_Energy[3];      // 电容能量条
+// static Graph_Data_t UI_Energy[3];      // 电容能量条
 static String_Data_t UI_State_sta[6];  // 机器人状态,静态只需画一次
-static String_Data_t UI_Shoot_sta[3];  //射频和枪口热度,静态只需画一次
+// static String_Data_t UI_Shoot_sta[3];  //射频和枪口热度,静态只需画一次
 static String_Data_t UI_State_dyn[6];  // 机器人状态,动态先add才能change
 // static String_Data_t UI_Shoot_dyn[3];  //射频和枪口热度,动态先add才能change
-static Graph_Data_t UI_Shoot_dyn[3];  //射频和枪口热度,动态先add才能change
+// static Graph_Data_t UI_Shoot_dyn[3];  //射频和枪口热度,动态先add才能change
 static uint32_t shoot_line_location[10] = {540, 960, 490, 515, 565};
 
 //new
@@ -55,7 +55,7 @@ static uint32_t shoot_line_location[10] = {540, 960, 490, 515, 565};
 static Graph_Data_t UI_pitch_ticks[20];     // 刻度线
 static String_Data_t UI_pitch_labels[20];   // 刻度标签
 static Graph_Data_t UI_pitch_needle;       // 指针
-static String_Data_t UI_pitch_value;       // 当前角度值显示
+// static String_Data_t UI_pitch_value;       // 当前角度值显示
 
 // 自瞄模式选择器
 static Graph_Data_t UI_autoaim_bg;        // 背景圆弧
@@ -456,16 +456,12 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
 
       if (interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag == 1)
       {
-        char buf1[10];
-        char buf2[10];
-        sprintf(buf1, "Y:%.1f",
-                interactive_data->gimbal_receive.yaw,
-                interactive_data->gimbal_receive.pitch);
+        char buf1[16];
+        char buf2[16];
+        sprintf(buf1, "Y:%.1f", interactive_data->gimbal_receive.yaw);
         UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1600, 550, buf1);
         UICharRefresh(&referee_recv_info->referee_id, UI_vision_yaw);
-        sprintf(buf2, "P:%.1f",
-                interactive_data->gimbal_receive.yaw,
-                interactive_data->gimbal_receive.pitch);
+        sprintf(buf2, "P:%.1f", interactive_data->gimbal_receive.pitch);
         UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1600, 500, buf2);
         UICharRefresh(&referee_recv_info->referee_id, UI_vision_pitch);
         interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag = 0;
@@ -805,8 +801,8 @@ void MyUIInit()
 
     // 吊射
     // 添加视觉数据静态标签
-    UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 550, "V Yaw: 0.0");
-    UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 500, "V Pitch: 0.0");
+    UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 550, "Y:0.0");
+    UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 500, "P:0.0");
     UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 450, "Base: (0,0)");
     UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 400,  "Curr: (0,0)");
 
