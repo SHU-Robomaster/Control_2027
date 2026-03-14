@@ -3,6 +3,7 @@
 
 #include "rm_referee.h"
 #include "robot.h"
+#include "master_machine/master_process.h"
 
 //车辆示宽线
 #define WIDTHLINE_UP                330  //上方间距
@@ -65,6 +66,8 @@ typedef struct
     uint16_t fric_speed_left;         // 左摩擦轮转速
     uint16_t fric_speed_right;        // 右摩擦轮转速
     float chassis_relative_angle;    // 底盘相对角度 (弧度)
+    Gimbal_Receive_s gimbal_receive;
+    UIData_Receive_s uidata_receive;
 
     // 上一次的模式，用于flag判断
     Chassis_Mode_e chassis_last_mode;
@@ -83,6 +86,8 @@ typedef struct
     uint16_t last_fric_speed_left;
     uint16_t last_fric_speed_right;
     float last_chassis_relative_angle;
+    Gimbal_Receive_s last_gimbal_receive;
+    UIData_Receive_s last_uidata_receive;
 } Referee_Interactive_info_t;
 /**
  * @brief 在referee task之前调用,添加在freertos.c中

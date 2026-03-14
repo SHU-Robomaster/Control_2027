@@ -120,6 +120,8 @@ typedef struct
 
 #pragma pack()
 
+extern Vision_Receive_s recv_data;
+
 /**
  * @brief 调用此函数初始化和视觉的串口通信
  *

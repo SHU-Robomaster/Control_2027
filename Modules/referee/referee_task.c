@@ -47,6 +47,7 @@ static String_Data_t UI_State_dyn[6];  // 机器人状态,动态先add才能chan
 // static String_Data_t UI_Shoot_dyn[3];  //射频和枪口热度,动态先add才能change
 static Graph_Data_t UI_Shoot_dyn[3];  //射频和枪口热度,动态先add才能change
 static uint32_t shoot_line_location[10] = {540, 960, 490, 515, 565};
+
 //new
 // 定义用于UI更新的数据结构
 
@@ -85,7 +86,11 @@ static Graph_Data_t Line_DecoMid;
 static Graph_Data_t Arc_DecoUp;
 static Graph_Data_t Arc_DecoDown;
 
-
+//hero
+static String_Data_t UI_vision_yaw;           // 视觉Yaw数值
+static String_Data_t UI_vision_pitch;         // 视觉Pitch数值
+static String_Data_t UI_vision_base_coord;    // 基点坐标文本
+static String_Data_t UI_vision_curr_coord;    // 当前点坐标文本
 
 // typedef struct
 // {
@@ -177,6 +182,21 @@ static void UIChangeCheck(Referee_Interactive_info_t *_Interactive_data)
     {
       _Interactive_data->Referee_Interactive_Flag.yaw_flag = 1;
       _Interactive_data->last_chassis_relative_angle = _Interactive_data->chassis_relative_angle;
+    }
+    if (fabsf(_Interactive_data->gimbal_receive.yaw - _Interactive_data->last_gimbal_receive.yaw) > 0.1f ||
+         fabsf(_Interactive_data->gimbal_receive.pitch - _Interactive_data->last_gimbal_receive.pitch) > 0.1f)
+    {
+      _Interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag = 1;
+      _Interactive_data->last_gimbal_receive = _Interactive_data->gimbal_receive;
+    }
+    // 视觉UI数据变化检测
+    if (fabsf(_Interactive_data->uidata_receive.Base_coord_x - _Interactive_data->last_uidata_receive.Base_coord_x) > 0.5f ||
+        fabsf(_Interactive_data->uidata_receive.Base_coord_y - _Interactive_data->last_uidata_receive.Base_coord_y) > 0.5f ||
+        fabsf(_Interactive_data->uidata_receive.Curr_coord_x - _Interactive_data->last_uidata_receive.Curr_coord_x) > 0.5f ||
+        fabsf(_Interactive_data->uidata_receive.Curr_coord_y - _Interactive_data->last_uidata_receive.Curr_coord_y) > 0.5f)
+    {
+      _Interactive_data->Referee_Interactive_Flag.hero_uidata_flag = 1;
+      _Interactive_data->last_uidata_receive = _Interactive_data->uidata_receive;
     }
 }
 
@@ -432,7 +452,35 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
                   start_angle, end_angle, 38, 960, 540, 365, 365);
         UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_pitch_needle);
         interactive_data->Referee_Interactive_Flag.pitch_flag = 0;
-  }
+      }
+
+      if (interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag == 1)
+      {
+        char buf[20];
+        sprintf(buf, "Y:%.1f P:%.1f",
+                interactive_data->gimbal_receive.yaw,
+                interactive_data->gimbal_receive.pitch);
+        UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1500, 200, buf);
+        UICharRefresh(&referee_recv_info->referee_id, UI_vision_yaw);
+        interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag = 0;
+      }
+
+
+      if (interactive_data->Referee_Interactive_Flag.hero_uidata_flag == 1) {
+        char buf[30];
+        sprintf(buf, "Base:(%.0f,%.0f)",
+                interactive_data->uidata_receive.Base_coord_x,
+                interactive_data->uidata_receive.Base_coord_y);
+        UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1500, 110, buf);
+        UICharRefresh(&referee_recv_info->referee_id, UI_vision_base_coord);
+
+        sprintf(buf, "Curr:(%.0f,%.0f)",
+                interactive_data->uidata_receive.Curr_coord_x,
+                interactive_data->uidata_receive.Curr_coord_y);
+        UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1500, 80, buf);
+        UICharRefresh(&referee_recv_info->referee_id, UI_vision_curr_coord);
+        interactive_data->Referee_Interactive_Flag.hero_uidata_flag = 0;
+      }
 }
 
 /**
@@ -749,6 +797,20 @@ void MyUIInit()
     UIGraphRefresh(&referee_recv_info->referee_id, 1, Arc_DecoUp);
     UIArcDraw(&Arc_DecoDown, "ll2", UI_Graph_ADD, 6, UI_Color_White, 229, 230, 22, 960, 535, 370, 370);
     UIGraphRefresh(&referee_recv_info->referee_id, 1, Arc_DecoDown);
+
+    // 吊射
+    // 添加视觉数据静态标签
+    UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 200, "V Yaw: 0.0");
+    UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 170, "V Pitch: 0.0");
+    UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 110, "Base: (0,0)");
+    UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 80,  "Curr: (0,0)");
+
+    // 刷新静态文本
+    UICharRefresh(&referee_recv_info->referee_id, UI_vision_yaw);
+    UICharRefresh(&referee_recv_info->referee_id, UI_vision_pitch);
+    UICharRefresh(&referee_recv_info->referee_id, UI_vision_base_coord);
+    UICharRefresh(&referee_recv_info->referee_id, UI_vision_curr_coord);
+
 }
 
 // 实现缺失的UITask函数
@@ -785,22 +847,25 @@ void UITask()
 
     // interactive_data.cap_voltage = robotdata->super_cap->cap_msg.vol / 1000.0f;
     // 检查使用的是哪种超级电容模块
-    #ifdef QQ_SUPER_CAP
-      interactive_data.cap_voltage = robotdata->super_cap->cap_msg.vol;  // 齐奇模块，已是伏特单位
-    #else
-      interactive_data.cap_voltage = robotdata->super_cap->cap_msg.vol / 1000.0f;  // 标准模块，需要转换为伏特
-    #endif
+    // #ifdef QQ_SUPER_CAP
+    //   interactive_data.cap_voltage = robotdata->super_cap->cap_msg.vol;  // 齐奇模块，已是伏特单位
+    // #else
+      interactive_data.cap_voltage = robotdata->super_cap->cap_msg.vol;
+    // #endif
 
     interactive_data.cap_mode = robotdata->super_cap->cap_msg.status;
 
     // interactive_data.bullet_left_real = robotdata->shoot->bullet_left;        // 实体弹丸剩余
-    interactive_data.bullet_left_real = referee_recv_info->ProjectileAllowance.projectile_allowance_17mm; // 实体弹丸剩余
+    // interactive_data.bullet_left_real = referee_recv_info->ProjectileAllowance.projectile_allowance_17mm; // 实体弹丸剩余
 
     //@todo
     interactive_data.fric_speed_left = -robotdata->shoot->friction_motor[0]->measure.speed_aps; // 左摩擦轮转速（取反使向上为正）
     interactive_data.fric_speed_right = robotdata->shoot->friction_motor[1]->measure.speed_aps; // 右摩擦轮转速
 
     interactive_data.chassis_relative_angle = robotdata->chassis->chassis_ctrl_cmd.offset_angle; // 底盘相对于云台的角度
+
+    interactive_data.gimbal_receive = recv_data.gimbal_receive;
+    interactive_data.uidata_receive = recv_data.uidata_receive;
 
     // 检查是否有变化
     UIChangeCheck(&interactive_data);

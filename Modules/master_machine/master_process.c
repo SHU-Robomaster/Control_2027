@@ -22,7 +22,7 @@
 #ifdef VISION_USE_VCP
 static DaemonInstance *vision_daemon_instance;
 
-static  Vision_Receive_s recv_data;//接收数据
+Vision_Receive_s recv_data;//接收数据
 static  Vision_Send_s send_data;//发送数据
 static  INS_t* current_attitude;
 
