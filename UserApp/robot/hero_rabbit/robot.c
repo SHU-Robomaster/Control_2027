@@ -240,7 +240,9 @@ static void EmergencyHandler() {
   // 遥控器右侧开关为[上],恢复正常运行
 }
 
-void RobotInit() {
+RobotInstance * RobotInit() {
+  if (robot!=NULL)
+    return robot;
   robot = (RobotInstance *)zmalloc(sizeof(RobotInstance));
 
 #ifdef STM32F4
@@ -294,4 +296,10 @@ void RobotTask() {
 
   // 正确的赋值方式 - 直接赋值指针值
   // robot->shoot->friction_motor[1];
+}
+
+RobotInstance* RobotGet() {
+  if (robot!=NULL)
+    return robot;
+  return NULL;
 }

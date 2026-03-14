@@ -456,28 +456,33 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
 
       if (interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag == 1)
       {
-        char buf[20];
-        sprintf(buf, "Y:%.1f P:%.1f",
+        char buf1[10];
+        char buf2[10];
+        sprintf(buf1, "Y:%.1f",
                 interactive_data->gimbal_receive.yaw,
                 interactive_data->gimbal_receive.pitch);
-        UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1500, 200, buf);
+        UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1600, 550, buf1);
         UICharRefresh(&referee_recv_info->referee_id, UI_vision_yaw);
+        sprintf(buf2, "P:%.1f",
+                interactive_data->gimbal_receive.yaw,
+                interactive_data->gimbal_receive.pitch);
+        UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1600, 500, buf2);
+        UICharRefresh(&referee_recv_info->referee_id, UI_vision_pitch);
         interactive_data->Referee_Interactive_Flag.hero_gimbal_recv_flag = 0;
       }
-
 
       if (interactive_data->Referee_Interactive_Flag.hero_uidata_flag == 1) {
         char buf[30];
         sprintf(buf, "Base:(%.0f,%.0f)",
                 interactive_data->uidata_receive.Base_coord_x,
                 interactive_data->uidata_receive.Base_coord_y);
-        UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1500, 110, buf);
+        UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1600, 450, buf);
         UICharRefresh(&referee_recv_info->referee_id, UI_vision_base_coord);
 
         sprintf(buf, "Curr:(%.0f,%.0f)",
                 interactive_data->uidata_receive.Curr_coord_x,
                 interactive_data->uidata_receive.Curr_coord_y);
-        UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1500, 80, buf);
+        UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_Change, 9, UI_Color_White, 15, 2, 1600, 400, buf);
         UICharRefresh(&referee_recv_info->referee_id, UI_vision_curr_coord);
         interactive_data->Referee_Interactive_Flag.hero_uidata_flag = 0;
       }
@@ -800,17 +805,16 @@ void MyUIInit()
 
     // 吊射
     // 添加视觉数据静态标签
-    UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 200, "V Yaw: 0.0");
-    UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 170, "V Pitch: 0.0");
-    UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 110, "Base: (0,0)");
-    UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1500, 80,  "Curr: (0,0)");
+    UICharDraw(&UI_vision_yaw, "vy0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 550, "V Yaw: 0.0");
+    UICharDraw(&UI_vision_pitch, "vp0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 500, "V Pitch: 0.0");
+    UICharDraw(&UI_vision_base_coord, "vb0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 450, "Base: (0,0)");
+    UICharDraw(&UI_vision_curr_coord, "vc0", UI_Graph_ADD, 9, UI_Color_White, 15, 2, 1600, 400,  "Curr: (0,0)");
 
     // 刷新静态文本
     UICharRefresh(&referee_recv_info->referee_id, UI_vision_yaw);
     UICharRefresh(&referee_recv_info->referee_id, UI_vision_pitch);
     UICharRefresh(&referee_recv_info->referee_id, UI_vision_base_coord);
     UICharRefresh(&referee_recv_info->referee_id, UI_vision_curr_coord);
-
 }
 
 // 实现缺失的UITask函数
@@ -853,7 +857,7 @@ void UITask()
       interactive_data.cap_voltage = robotdata->super_cap->cap_msg.vol;
     // #endif
 
-    interactive_data.cap_mode = robotdata->super_cap->cap_msg.status;
+    // interactive_data.cap_mode = robotdata->super_cap->cap_msg.status;
 
     // interactive_data.bullet_left_real = robotdata->shoot->bullet_left;        // 实体弹丸剩余
     // interactive_data.bullet_left_real = referee_recv_info->ProjectileAllowance.projectile_allowance_17mm; // 实体弹丸剩余
