@@ -49,8 +49,18 @@ typedef struct
 
 typedef struct
 {
+  int fire_flag;
+  float Base_coord_x;
+  float Base_coord_y;
+  float Curr_coord_x;
+  float Curr_coord_y;
+} UIData_Receive_s;
+
+typedef struct
+{
   Gimbal_Receive_s gimbal_receive;
   Shoot_Receive_s shoot_receive;
+  UIData_Receive_s uidata_receive;
 
 } Vision_Receive_s;
 

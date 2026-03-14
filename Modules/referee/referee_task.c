@@ -14,6 +14,7 @@
 #include "string.h"
 #include "cmsis_os.h"
 #include "robot.h"
+// #include "robot.c"
 
 static referee_info_t *referee_recv_info;            // 接收到的裁判系统数据
 RobotInstance* robotdata;
@@ -84,17 +85,7 @@ static Graph_Data_t Line_DecoMid;
 static Graph_Data_t Arc_DecoUp;
 static Graph_Data_t Arc_DecoDown;
 
-typedef enum
-{
-    LID_CLOSE = 0,
-    LID_OPEN
-} lid_mode_e;
 
-typedef struct
-{
-    float chassis_power_mx; // 最大功率限制
-    float chassis_power;    // 当前功率
-} Chassis_Power_Data_s;
 
 // typedef struct
 // {
@@ -106,45 +97,7 @@ typedef struct
 //     uint32_t Power_flag : 1;
 // } Referee_Interactive_Flag_t;
 
-typedef struct
-{
-    Referee_Interactive_Flag_t Referee_Interactive_Flag;
-    // 为UI绘制以及交互数据所用
-    Chassis_Mode_e chassis_mode;    // 底盘模式
-    Gimbal_Mode_e gimbal_mode;      // 云台模式
-    Shoot_Mode_e shoot_mode;        // 发射模式设置
-    Friction_Mode_e friction_mode;  // 摩擦轮关闭
-    lid_mode_e lid_mode;            // 弹舱盖打开
-    Chassis_Power_Data_s Chassis_Power_Data; // 功率控制
-    float pitch_angle; // 云台俯仰角
-    uint8_t Shoot_heat;
-    float Shoot_rate;
-    uint8_t autoaim_mode;           // 当前自瞄模式 (0/1/2)
-    float cap_voltage;               // 电容电压 (V)
-    uint8_t cap_mode;                // 电容模式 (0关/1开/2超级)
-    uint16_t bullet_left_real;       // 实体弹丸剩余量
-    int16_t fric_speed_left;         // 左摩擦轮转速
-    int16_t fric_speed_right;        // 右摩擦轮转速
-    float chassis_relative_angle;    // 底盘相对角度 (弧度)
 
-    // 上一次的模式，用于flag判断
-    Chassis_Mode_e chassis_last_mode;
-    Gimbal_Mode_e gimbal_last_mode;
-    Shoot_Mode_e shoot_last_mode;
-    Friction_Mode_e friction_last_mode;
-    lid_mode_e lid_last_mode;   
-    Chassis_Power_Data_s Chassis_last_Power_Data;
-    float last_pitch_angle; // 上一次的俯仰角
-    uint8_t last_Shoot_heat;
-    float last_Shoot_rate;
-    uint8_t last_autoaim_mode;
-    float last_cap_voltage;
-    uint8_t last_cap_mode;
-    uint16_t last_bullet_left_real;
-    int16_t last_fric_speed_left;
-    int16_t last_fric_speed_right;
-    float last_chassis_relative_angle;
-} Referee_Interactive_info_t;
 
 static Referee_Interactive_info_t interactive_data;
 
@@ -156,25 +109,25 @@ static void UIChangeCheck(Referee_Interactive_info_t *_Interactive_data)
         _Interactive_data->Referee_Interactive_Flag.chassis_flag = 1;
         _Interactive_data->chassis_last_mode = _Interactive_data->chassis_mode;
     }
-    
+
     if (_Interactive_data->gimbal_mode != _Interactive_data->gimbal_last_mode)
     {
         _Interactive_data->Referee_Interactive_Flag.gimbal_flag = 1;
         _Interactive_data->gimbal_last_mode = _Interactive_data->gimbal_mode;
     }
-    
+
     if (_Interactive_data->shoot_mode != _Interactive_data->shoot_last_mode)
     {
         _Interactive_data->Referee_Interactive_Flag.shoot_flag = 1;
         _Interactive_data->shoot_last_mode = _Interactive_data->shoot_mode;
     }
-    
+
     if (_Interactive_data->friction_mode != _Interactive_data->friction_last_mode)
     {
         _Interactive_data->Referee_Interactive_Flag.friction_flag = 1;
         _Interactive_data->friction_last_mode = _Interactive_data->friction_mode;
     }
-    
+
     if (_Interactive_data->lid_mode != _Interactive_data->lid_last_mode)
     {
         _Interactive_data->Referee_Interactive_Flag.lid_flag = 1;
@@ -253,7 +206,7 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
         UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[0]);
         interactive_data->Referee_Interactive_Flag.chassis_flag = 0;
     }
-    
+
     // 更新云台状态
     if (interactive_data->Referee_Interactive_Flag.gimbal_flag == 1)
     {
@@ -264,59 +217,59 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
                 gimbal_str = "PowerOff";
                 break;
             case GIMBAL_ON:
-                gimbal_str = "On";
+                gimbal_str = "On      ";
                 break;
             case GIMBAL_VISION:
-                gimbal_str = "Vision";
+                gimbal_str = "Vision  ";
                 break;
             default:
-                gimbal_str = "unknown";
+                gimbal_str = "unknown ";
                 break;
         }
         UICharDraw(&UI_State_dyn[1], "sd1", UI_Graph_Change, 8, UI_Color_Yellow, 15, 2, 270, 700, gimbal_str);
         UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[1]);
         interactive_data->Referee_Interactive_Flag.gimbal_flag = 0;
     }
-    
+
     // 更新射击状态
     if (interactive_data->Referee_Interactive_Flag.shoot_flag == 1)
     {
-        char *shoot_str = interactive_data->shoot_mode == SHOOT_ON ? "on" : "off";
+        char *shoot_str = interactive_data->shoot_mode == SHOOT_ON ? "on " : "off";
         UICharDraw(&UI_State_dyn[2], "sd2", UI_Graph_Change, 8, UI_Color_Orange, 15, 2, 270, 650, shoot_str);
         UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[2]);
         interactive_data->Referee_Interactive_Flag.shoot_flag = 0;
     }
-    
+
     // 更新摩擦轮状态
     if (interactive_data->Referee_Interactive_Flag.friction_flag == 1)
     {
-        char *friction_str = interactive_data->friction_mode == FRICTION_ON ? "on" : "off";
+        char *friction_str = interactive_data->friction_mode == FRICTION_ON ? "on " : "off";
         UICharDraw(&UI_State_dyn[3], "sd3", UI_Graph_Change, 8, UI_Color_Pink, 15, 2, 270, 600, friction_str);
         UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[3]);
         interactive_data->Referee_Interactive_Flag.friction_flag = 0;
     }
-    
+
     // 更新弹舱盖状态
     if (interactive_data->Referee_Interactive_Flag.lid_flag == 1)
     {
-        char *lid_str = interactive_data->lid_mode == LID_OPEN ? "open" : "close";
+        char *lid_str = interactive_data->lid_mode == LID_OPEN ? "open " : "close";
         UICharDraw(&UI_State_dyn[4], "sd4", UI_Graph_Change, 8, UI_Color_Pink, 15, 2, 270, 550, lid_str);
         UICharRefresh(&referee_recv_info->referee_id, UI_State_dyn[4]);
         interactive_data->Referee_Interactive_Flag.lid_flag = 0;
     }
-    
+
     // 更新功率显示
-    if (interactive_data->Referee_Interactive_Flag.Power_flag == 1)
-    {
-        int32_t power_value = (int32_t)(interactive_data->Chassis_Power_Data.chassis_power_mx * 1000);
-        UIFloatDraw(&UI_Energy[1], "sd5", UI_Graph_Change, 8, UI_Color_Green, 18, 2, 2, 750, 230, power_value);
-        
-        // 更新能量条长度
-        uint32_t energy_bar_length = 720 + (uint32_t)(interactive_data->Chassis_Power_Data.chassis_power_mx * 5);
-        UILineDraw(&UI_Energy[2], "sd6", UI_Graph_Change, 8, UI_Color_Pink, 30, 720, 160, energy_bar_length, 160);
-        UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
-        interactive_data->Referee_Interactive_Flag.Power_flag = 0;
-    }
+    // if (interactive_data->Referee_Interactive_Flag.Power_flag == 1)
+    // {
+    //     int32_t power_value = (int32_t)(interactive_data->Chassis_Power_Data.chassis_power_mx * 1000);
+    //     UIFloatDraw(&UI_Energy[1], "sd5", UI_Graph_Change, 8, UI_Color_Green, 18, 2, 2, 750, 230, power_value);
+    //
+    //     // 更新能量条长度
+    //     uint32_t energy_bar_length = 720 + (uint32_t)(interactive_data->Chassis_Power_Data.chassis_power_mx * 5);
+    //     UILineDraw(&UI_Energy[2], "sd6", UI_Graph_Change, 8, UI_Color_Pink, 30, 720, 160, energy_bar_length, 160);
+    //     UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
+    //     interactive_data->Referee_Interactive_Flag.Power_flag = 0;
+    // }
 
     // 自瞄模式指示器
     if (interactive_data->Referee_Interactive_Flag.autoaim_flag == 1)
@@ -376,35 +329,58 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
       // 摩擦轮指针
       if (interactive_data->Referee_Interactive_Flag.fric_flag == 1)
       {
-          int16_t left = interactive_data->fric_speed_left;
-          int16_t right = interactive_data->fric_speed_right;
-          uint32_t color = UI_Color_Green; // 默认颜色
-          uint32_t right_y1, right_y2;
-          // 左指针
-          uint32_t left_y1, left_y2;
-          if (left < FRIC_LOWER) {
-              left_y1 = 665; left_y2 = 695; color = UI_Color_Yellow;
-          } else if (left > FRIC_UPPER) {
-              left_y1 = 755; left_y2 = 785; color = UI_Color_Yellow;
-          } else {
-              float ratio = (float)(left - FRIC_LOWER) / (FRIC_UPPER - FRIC_LOWER);
-              uint32_t base = 665 + (uint32_t)(ratio * 120.0f);
-              left_y1 = base - 3; left_y2 = base + 3;
-          }
-          UILineDraw(&UI_fric_pointer_left, "fl1", UI_Graph_Change, 7, color, 22, 1526, left_y1, 1526, left_y2);
-          // 右指针
-          if (right < FRIC_LOWER) {
-              right_y1 = 665; right_y2 = 695; color = UI_Color_Yellow;
-          } else if (right > FRIC_UPPER) {
-              right_y1 = 755; right_y2 = 785; color = UI_Color_Yellow;
-          } else {
-              float ratio = (float)(right - FRIC_LOWER) / (FRIC_UPPER - FRIC_LOWER);
-              uint32_t base = 665 + (uint32_t)(ratio * 120.0f);
-              right_y1 = base - 3; right_y2 = base + 3;
-          }
-          UILineDraw(&UI_fric_pointer_right, "fr1", UI_Graph_Change, 7, color, 22, 1590, right_y1, 1590, right_y2);
-          UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_fric_pointer_left, UI_fric_pointer_right);
-          interactive_data->Referee_Interactive_Flag.fric_flag = 0;
+        uint16_t left_speed = interactive_data->fric_speed_left;   // 左摩擦轮转速（已处理为正方向）
+        uint16_t right_speed = interactive_data->fric_speed_right; // 右摩擦轮转速
+
+        // 左指针绘制
+        uint32_t left_y1, left_y2;
+        uint32_t left_color = UI_Color_Green; // 默认正常颜色
+
+        if (left_speed < FRIC_LOWER) {
+          left_y1 = 665;
+          left_y2 = 695;
+          left_color = UI_Color_Yellow; // 过低变黄
+        } else if (left_speed > FRIC_UPPER) {
+          left_y1 = 755;
+          left_y2 = 785;
+          left_color = UI_Color_Yellow; // 过高变黄
+        } else {
+          // 正常范围内，按比例计算指针位置（120像素高度范围）
+          float ratio = (float)(left_speed - FRIC_LOWER) / (float)(FRIC_UPPER - FRIC_LOWER);
+          uint32_t base = 665 + (uint32_t)(ratio * 120.0f);
+          left_y1 = base - 3;
+          left_y2 = base + 3;
+          // 颜色保持绿色
+        }
+        UILineDraw(&UI_fric_pointer_left, "fl1", UI_Graph_Change, 7, left_color, 22,
+                   1526, left_y1, 1526, left_y2);
+
+        // 右指针绘制
+        uint32_t right_y1, right_y2;
+        uint32_t right_color = UI_Color_Green;
+
+        if (right_speed < FRIC_LOWER) {
+          right_y1 = 665;
+          right_y2 = 695;
+          right_color = UI_Color_Yellow;
+        } else if (right_speed > FRIC_UPPER) {
+          right_y1 = 755;
+          right_y2 = 785;
+          right_color = UI_Color_Yellow;
+        } else {
+          float ratio = (float)(right_speed - FRIC_LOWER) / (float)(FRIC_UPPER - FRIC_LOWER);
+          uint32_t base = 665 + (uint32_t)(ratio * 120.0f);
+          right_y1 = base - 3;
+          right_y2 = base + 3;
+        }
+        UILineDraw(&UI_fric_pointer_right, "fr1", UI_Graph_Change, 7, right_color, 22,
+                   1590, right_y1, 1590, right_y2);
+
+        // 立即发送两个指针更新
+        UIGraphRefresh(&referee_recv_info->referee_id, 2,
+                       UI_fric_pointer_left, UI_fric_pointer_right);
+
+        interactive_data->Referee_Interactive_Flag.fric_flag = 0;
       }
 
       // 车头方向圆弧
@@ -438,20 +414,25 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
       // 俯仰角仪表盘指针和数值
       if (interactive_data->Referee_Interactive_Flag.pitch_flag == 1)
       {
-          float pitch_deg = interactive_data->pitch_angle; // 假设已经是角度
-          float ui_angle = 90.0f - pitch_deg; // 转换为UI坐标系（0°为正右）
-          float rad = ui_angle * 3.14159f / 180.0f;
-          uint32_t cx = 960, cy = 540, r = 394;
-          uint32_t ex = cx + (uint32_t)(r * cosf(rad));
-          uint32_t ey = cy - (uint32_t)(r * sinf(rad));
-          UILineDraw(&UI_pitch_needle, "pn0", UI_Graph_Change, 9, UI_Color_White, 7, cx, cy, ex, ey);
-          char buf[10];
-          snprintf(buf, sizeof(buf), "%.1f°", pitch_deg);
-          UICharDraw(&UI_pitch_value, "pv0", UI_Graph_Change, 9, UI_Color_White, 18, 3, cx - 30, cy + 50, buf);
-          UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_pitch_needle);
-          UICharRefresh(&referee_recv_info->referee_id, UI_pitch_value);
-          interactive_data->Referee_Interactive_Flag.pitch_flag = 0;
-      }
+        float pitch_deg = interactive_data->pitch_angle;
+        float ui_angle = 90.0f - pitch_deg;          // 转换为UI坐标系角度
+
+        // 归一化到 0~360 度
+        while (ui_angle < 0) ui_angle += 360.0f;
+        while (ui_angle >= 360) ui_angle -= 360.0f;
+
+        uint32_t start_angle = (uint32_t)(ui_angle - 1);
+        uint32_t end_angle   = (uint32_t)(ui_angle + 1);
+        // 边界处理（防止超出 0~359）
+        if (start_angle >= 360) start_angle -= 360;
+        if (end_angle   >= 360) end_angle   -= 360;
+
+        // 绘制圆弧指针（线宽38，半径365）
+        UIArcDraw(&UI_pitch_needle, "pn0", UI_Graph_Change, 6, UI_Color_Pink,
+                  start_angle, end_angle, 38, 960, 540, 365, 365);
+        UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_pitch_needle);
+        interactive_data->Referee_Interactive_Flag.pitch_flag = 0;
+  }
 }
 
 /**
@@ -641,11 +622,12 @@ void MyUIInit()
     UIDelete(&referee_recv_info->referee_id, UI_Data_Del_ALL, 0); // 清空UI
 
     // 绘制发射基准线
-    UILineDraw(&UI_shoot_line[0], "sl0", UI_Graph_ADD, 7, UI_Color_White, 3, 710, shoot_line_location[0], 1210, shoot_line_location[0]);
-    UILineDraw(&UI_shoot_line[1], "sl1", UI_Graph_ADD, 7, UI_Color_White, 3, shoot_line_location[1], 340, shoot_line_location[1], 740);
-    UILineDraw(&UI_shoot_line[2], "sl2", UI_Graph_ADD, 7, UI_Color_Yellow, 2, 810, shoot_line_location[2], 1110, shoot_line_location[2]);
-    UILineDraw(&UI_shoot_line[3], "sl3", UI_Graph_ADD, 7, UI_Color_Yellow, 2, 810, shoot_line_location[3], 1110, shoot_line_location[3]);
-    UILineDraw(&UI_shoot_line[4], "sl4", UI_Graph_ADD, 7, UI_Color_Yellow, 2, 810, shoot_line_location[4], 1110, shoot_line_location[4]);
+    UILineDraw(&UI_shoot_line[0], "sl0", UI_Graph_ADD, 7, UI_Color_White, 2, CENTER_X - 300, CENTER_Y, CENTER_X + 300, CENTER_Y);
+    UILineDraw(&UI_shoot_line[1], "sl1", UI_Graph_ADD, 7, UI_Color_White, 1, CENTER_X - 50, CENTER_Y + Aim_Line_1, CENTER_X + 50, CENTER_Y + Aim_Line_1);
+    UILineDraw(&UI_shoot_line[2], "sl2", UI_Graph_ADD, 7, UI_Color_White, 1, CENTER_X - 80, CENTER_Y + Aim_Line_2, CENTER_X + 80, CENTER_Y + Aim_Line_2);
+    UILineDraw(&UI_shoot_line[3], "sl3", UI_Graph_ADD, 7, UI_Color_White, 1, CENTER_X - 120, CENTER_Y + Aim_Line_3, CENTER_X + 120, CENTER_Y + Aim_Line_3);
+    UILineDraw(&UI_shoot_line[4], "sl4", UI_Graph_ADD, 7, UI_Color_White, 1, CENTER_X - 200, CENTER_Y + Aim_Line_4, CENTER_X + 200, CENTER_Y + Aim_Line_4);
+    UILineDraw(&UI_shoot_line[5], "sl5", UI_Graph_ADD, 7, UI_Color_White, 1, CENTER_X, 300, CENTER_X, 650);
     UIGraphRefresh(&referee_recv_info->referee_id, 5, UI_shoot_line[0], UI_shoot_line[1], UI_shoot_line[2], UI_shoot_line[3], UI_shoot_line[4]);
 
     // 绘制车辆示宽线
@@ -699,17 +681,17 @@ void MyUIInit()
     // UICharRefresh(&referee_recv_info->referee_id, UI_Shoot_dyn[1]);
 
     // 底盘功率显示，静态
-    UICharDraw(&UI_State_sta[5], "ss5", UI_Graph_ADD, 7, UI_Color_Green, 18, 2, 620, 230, "Power:");
-    UICharRefresh(&referee_recv_info->referee_id, UI_State_sta[5]);
+    // UICharDraw(&UI_State_sta[5], "ss5", UI_Graph_ADD, 7, UI_Color_Green, 18, 2, 620, 230, "Power:");
+    // UICharRefresh(&referee_recv_info->referee_id, UI_State_sta[5]);
     // 能量条框
-    UIRectangleDraw(&UI_Energy[0], "ss6", UI_Graph_ADD, 7, UI_Color_Green, 2, 720, 140, 1220, 180);
-    UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_Energy[0]);
+    // UIRectangleDraw(&UI_Energy[0], "ss6", UI_Graph_ADD, 7, UI_Color_Green, 2, 720, 140, 1220, 180);
+    // UIGraphRefresh(&referee_recv_info->referee_id, 1, UI_Energy[0]);
 
     // 底盘功率显示,动态
-    UIFloatDraw(&UI_Energy[1], "sd5", UI_Graph_ADD, 8, UI_Color_Green, 18, 2, 2, 750, 230, 24000);
+    // UIFloatDraw(&UI_Energy[1], "sd5", UI_Graph_ADD, 8, UI_Color_Green, 18, 2, 2, 750, 230, 24000);
     // 能量条初始状态
-    UILineDraw(&UI_Energy[2], "sd6", UI_Graph_ADD, 8, UI_Color_Pink, 30, 720, 160, 1020, 160);
-    UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
+    // UILineDraw(&UI_Energy[2], "sd6", UI_Graph_ADD, 8, UI_Color_Pink, 30, 720, 160, 1020, 160);
+    // UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_Energy[1], UI_Energy[2]);
 
     UIPitchGaugeInit(960, 540, 390);
 
@@ -745,11 +727,11 @@ void MyUIInit()
     UILineDraw(&UI_fric_pointer_left, "fl1", UI_Graph_ADD, 7, UI_Color_Main, 22, 1526, 720, 1526, 726);
     UILineDraw(&UI_fric_pointer_right, "fr1", UI_Graph_ADD, 7, UI_Color_Main, 22, 1590, 720, 1590, 726);
     UIGraphRefresh(&referee_recv_info->referee_id, 2, UI_fric_pointer_left, UI_fric_pointer_right);
-    UICharDraw(&UI_fric_text_down, "fd0", UI_Graph_ADD, 6, UI_Color_White, 20, 1, 1552, 685, "5");
+    UICharDraw(&UI_fric_text_down, "fd0", UI_Graph_ADD, 6, UI_Color_White, 20, 1, 1552, 685, "3");
     UICharRefresh(&referee_recv_info->referee_id, UI_fric_text_down);
-    UICharDraw(&UI_fric_text_mid, "fm0", UI_Graph_ADD, 6, UI_Color_White, 20, 1, 1552, 735, "6");
+    UICharDraw(&UI_fric_text_mid, "fm0", UI_Graph_ADD, 6, UI_Color_White, 20, 1, 1552, 735, "4");
     UICharRefresh(&referee_recv_info->referee_id, UI_fric_text_mid);
-    UICharDraw(&UI_fric_text_up, "fu0", UI_Graph_ADD, 6, UI_Color_White, 20, 1, 1552, 782, "7");
+    UICharDraw(&UI_fric_text_up, "fu0", UI_Graph_ADD, 6, UI_Color_White, 20, 1, 1552, 782, "5");
     UICharRefresh(&referee_recv_info->referee_id, UI_fric_text_up);
 
     // 车头方向动态圆弧
