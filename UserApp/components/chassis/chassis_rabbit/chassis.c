@@ -129,8 +129,8 @@ static void LegControl() {
     }
 
     // 应用位置控制
-    DMMotorPIDCal(chassis->leg_motor[0], leg_current_position_left);
-    DMMotorPIDCal(chassis->leg_motor[1], leg_current_position_right);
+    DMMotorSetPIDRef(chassis->leg_motor[0], leg_current_position_left);
+    DMMotorSetPIDRef(chassis->leg_motor[1], leg_current_position_right);
   }
 }
 
