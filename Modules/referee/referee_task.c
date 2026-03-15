@@ -395,11 +395,22 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
       // === 7. 机械臂抬升显示（进度条 + 文字） ===
       if (interactive_data->Referee_Interactive_Flag.arm_lift_flag == 1)
       {
-          // 假设 arm_lift 范围 0~200mm，转换为百分比
-          float arm_percent = (interactive_data->arm_lift / 200.0f) * 100.0f;
-          if (arm_percent < 0.0f) arm_percent = 0.0f;
-          if (arm_percent > 100.0f) arm_percent = 100.0f;
-          int bar_height = (int)(arm_percent);
+          // 使用标准归一化公式：(当前值 - 最小值) / (最大值 - 最小值)
+          // 结果与 lift_ratio 保持一致，为 0~1 的比例值
+          float arm_range = robotdata->grab->arm->arm_lift_max - robotdata->grab->arm->arm_lift_min;
+          float arm_ratio = 0.0f;  // 0~1 的比例值
+          
+          if (arm_range > 0.0f)  // 防止除零
+          {
+              arm_ratio = (interactive_data->arm_lift - robotdata->grab->arm->arm_lift_min) / arm_range;
+          }
+          
+          // 限制比例范围 0~1
+          if (arm_ratio < 0.0f) arm_ratio = 0.0f;
+          if (arm_ratio > 1.0f) arm_ratio = 1.0f;
+          
+          // 转换为百分比用于显示和绘制
+          int bar_height = (int)(arm_ratio * 100.0f);
           
           // 绘制机械臂抬升进度条前景（竖直矩形填充）
           UIRectangleDraw(&UI_lift_bar_arm_fg, "laf", UI_Graph_Change, 7, UI_Color_Yellow,
@@ -410,7 +421,7 @@ static void MyUIRefresh(Referee_Interactive_info_t *interactive_data)
           
           // 绘制机械臂抬升数值文字
           char arm_buf[10];
-          snprintf(arm_buf, sizeof(arm_buf), "ARM %.0f%%", arm_percent);
+          snprintf(arm_buf, sizeof(arm_buf), "ARM %.0f%%", arm_ratio * 100.0f);
           UICharDraw(&UI_lift_value_arm[1], "ac1", UI_Graph_Change, 7, UI_Color_Yellow, 14, 2,
                     40, 620, arm_buf);  // 在进度条右侧显示（与 ARM 标签同一行）
           UICharRefresh(&referee_recv_info->referee_id, UI_lift_value_arm[1]);
