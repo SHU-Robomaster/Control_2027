@@ -69,6 +69,8 @@ typedef struct
   uint32_t gripper_flag : 1;       // 夹爪状态变化
   uint32_t motor_angle_flag : 1;   // 自定义控制器电机角度变化
   uint32_t arm_angle_flag : 1;     // 机械臂关节角度变化
+  uint32_t lift_flag : 1;          // 底盘抬升变化
+  uint32_t arm_lift_flag : 1;      // 机械臂抬升变化
 } Referee_Interactive_Flag_t;
 
 
