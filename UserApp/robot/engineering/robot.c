@@ -23,13 +23,18 @@ static Gantry_Ctrl_Cmd_s *gantry_ctrl_cmd; // 【新增】龙门架控制命令�
 static RC_ctrl_t *rc_data;
 static RC_ctrl_t *rc_data_last; // 遥控器数据,初始化时返回
 static float set_angle = 0;
-
+static int save_point_trigger = 0;
 static float angle = 0;
 static float target_angle = 0;
 static int mouse_l_count = 0;
+static uint32_t current_selfcontrol_gripper = 0;
+static uint32_t last_selfcontrol_gripper = 0;
 static Gantry_Param_s gantry_param;
 static Grab_Param_s grab_param;
 static GrabControlMode_e grab_control_mode = GRAB_CONTROL_KEYBOARD; // 默认为键鼠控制
+
+float custom_trajectory[50][7];
+uint16_t custom_traj_length = 0; // 记录当前步数
 /* Private function prototypes -----------------------------------------------*/
 static void Gantry_Limit(Gantry_Ctrl_Cmd_s *gantry_ctrl_cmd, const Gantry_Param_s *gantry_param);
 static void Grab_Limit(Grab_Ctrl_Cmd_s *grab_ctrl_cmd, const Gantry_Param_s *gantry_param);
@@ -39,13 +44,11 @@ static GPIO_Init_Config_s gpio_init_config_5v = {
     .GPIOx = POWER_5V_GPIO_Port,
     .pin_state = GPIO_PIN_SET,
 };
-
+static void Record_Current_Waypoint(void);
 static void RemoteControlSet();
 static void MouseKeySet();
 static void EmergencyHandler();
-
 static void ProcessCustomControllerData();
-
 static void CalcOffsetAngle();
 void RobotInit();
 void RobotCMDTask();
@@ -119,14 +122,14 @@ void RobotCMDTask()
     }
     else if (grab_control_mode == GRAB_CONTROL_HALF_AUTO)
     {
-        Half_auto_update(grab_ctrl_cmd, rc_data->mouse.press_l, rc_data_last->mouse.press_l, rc_data->mouse.press_r,
-                         rc_data_last->mouse.press_r);
+        Half_auto_update(grab_ctrl_cmd, chassis_ctrl_cmd, rc_data->mouse.press_l, rc_data_last->mouse.press_l,
+                         rc_data->mouse.press_r, rc_data_last->mouse.press_r);
     }
     CalcOffsetAngle();
     RemoteControlSet();
     MouseKeySet();
     // 只在自定义控制器模式下处理数据，避免与键鼠控制冲突
-
+    Record_Current_Waypoint();
     EmergencyHandler(); // 处理模块离线和遥控器急停等紧急情况
 }
 
@@ -177,10 +180,10 @@ static void MouseKeySet()
                 grab_control_mode = GRAB_CONTROL_KEYBOARD;
                 break;
             case 1:
-                grab_control_mode = GRAB_CONTROL_CUSTOM;
+                grab_control_mode = GRAB_CONTROL_HALF_AUTO;
                 break;
             case 2:
-                grab_control_mode = GRAB_CONTROL_HALF_AUTO;
+                grab_control_mode = GRAB_CONTROL_CUSTOM;
                 break;
             }
         }
@@ -188,14 +191,56 @@ static void MouseKeySet()
         {
             // 如果切出了兑换模式（比如去跑路或上台阶），强行把机械臂切回键鼠并锁定，防止外设误触
             grab_control_mode = GRAB_CONTROL_KEYBOARD;
+            rc_data[TEMP].key_count[KEY_PRESS][Key_F] = 0;
         }
 
         // ================= 3. 底盘平移 (WASD 全局生效) =================
+        //平移量
         float speed_buff = 20000; // 如果需要加速/减速，可以配合 Shift/Ctrl 修改此值
-        chassis_ctrl_cmd->vx = (rc_data[TEMP].key[KEY_PRESS].d - rc_data[TEMP].key[KEY_PRESS].a) * speed_buff;
-        chassis_ctrl_cmd->vy = (rc_data[TEMP].key[KEY_PRESS].w - rc_data[TEMP].key[KEY_PRESS].s) * speed_buff;
-
-        // 💥 关键修复 1：必须把大模式透传给底盘，否则底盘永远不知道切模式了！
+        if (robot->robot_mode == ROBOT_EXCHANGE_MODE)
+        {
+            chassis_ctrl_cmd->vx =
+                -(float)((rc_data[TEMP].key[KEY_PRESS].w - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].w) -
+                         (rc_data[TEMP].key[KEY_PRESS].s - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].s)) *
+                speed_buff;
+            chassis_ctrl_cmd->vy =
+                (float)((rc_data[TEMP].key[KEY_PRESS].d - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].d) -
+                        (rc_data[TEMP].key[KEY_PRESS].a - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].a)) *
+                speed_buff;
+        }
+        else
+        {
+            chassis_ctrl_cmd->vx =
+                (float)((rc_data[TEMP].key[KEY_PRESS].d - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].d) -
+                        (rc_data[TEMP].key[KEY_PRESS].a - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].a)) *
+                speed_buff;
+            chassis_ctrl_cmd->vy =
+                (float)((rc_data[TEMP].key[KEY_PRESS].w - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].w) -
+                        (rc_data[TEMP].key[KEY_PRESS].s - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].s)) *
+                speed_buff;
+        }
+        //旋转量
+        float angle_buff = 0.05f;
+        if (robot->robot_mode == ROBOT_EXCHANGE_MODE)
+        {
+            if (chassis_ctrl_cmd->lift_ratio - 0.1f < 0.01f)
+            {
+                set_angle +=
+                    (float)(rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].q - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].e) *
+                    angle_buff;
+            }
+        }
+        else if (robot->robot_mode == ROBOT_CLIMB_MODE)
+        {
+            if (chassis_ctrl_cmd->chassis_mode == CHASSIS_CLIMB_ALL_RETRACT ||
+                chassis_ctrl_cmd->chassis_mode == CHASSIS_CLIMB_FRONT_RETRACT)
+            {
+                set_angle +=
+                    (float)(rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].q - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].e) *
+                    angle_buff;
+            }
+        }
+        // 把大模式透传给底盘，否则底盘永远不知道切模式了
         chassis_ctrl_cmd->robot_mode = robot->robot_mode;
 
         // ================= 4. 姿态复用控制 (Q, E, R) 与 兑换模式无级调节 =================
@@ -226,26 +271,88 @@ static void MouseKeySet()
             // if (rc_data[TEMP].key[KEY_PRESS].ctrl)  step_size *= 0.2f;  // Ctrl 极慢微调模式 (75秒)
 
             // 只保留 Q/E 控制
-            chassis_ctrl_cmd->lift_ratio += (rc_data[TEMP].key[KEY_PRESS].q - rc_data[TEMP].key[KEY_PRESS].e) * step_size;
+            chassis_ctrl_cmd->lift_ratio +=
+                (float)((rc_data[TEMP].key[KEY_PRESS].q - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].q) -
+                        (rc_data[TEMP].key[KEY_PRESS].e - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].e)) *
+                step_size;
 
             // 安全限幅
             if (chassis_ctrl_cmd->lift_ratio < 0.0f)
                 chassis_ctrl_cmd->lift_ratio = 0.0f;
             if (chassis_ctrl_cmd->lift_ratio > 1.0f)
                 chassis_ctrl_cmd->lift_ratio = 1.0f;
+
+            grab_ctrl_cmd->arm_lift +=
+                (float)(rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].w - rc_data[TEMP].key[KEY_PRESS_WITH_SHIFT].s) *
+                grab_param.arm_lift_sens_keyboard;
         }
     }
 
     // ================= 5. 夹爪控制 (Shift + C 触发式) =================
-    if (rc_data[TEMP].key_count[KEY_PRESS_WITH_SHIFT][Key_C] % 2 == 1)
-    {
-        grab_ctrl_cmd->torque = 2.0f; // 夹紧
-    }
-    else
-    {
-        grab_ctrl_cmd->torque = -0.6f; // 松开
-    }
 
+    // 获取当前的计数值
+    uint32_t current_c_count = rc_data[TEMP].key_count[KEY_PRESS_WITH_SHIFT][Key_C];
+    static uint32_t last_grab_state = 0; // 0为松开状态，1为夹紧状态
+
+    if (grab_control_mode == GRAB_CONTROL_KEYBOARD)
+    {
+        // 正常模式：根据计数值奇偶判断
+        if (current_c_count % 2 == 1)
+        {
+            grab_ctrl_cmd->torque = 2.0f; // 夹紧
+            last_grab_state = 1;
+        }
+        else
+        {
+            grab_ctrl_cmd->torque = -0.6f; // 松开
+            last_grab_state = 0;
+        }
+    }
+    else if (grab_control_mode == GRAB_CONTROL_CUSTOM)
+    {
+        current_selfcontrol_gripper = robot->self_control->unpacked_data.gripper_opened;
+        if (current_selfcontrol_gripper != last_selfcontrol_gripper)
+        {
+            if (fabsf(grab_ctrl_cmd->torque + 0.6) < 0.01f)
+            {
+                grab_ctrl_cmd->torque = 2.0f;
+            }
+            else if (fabsf(grab_ctrl_cmd->torque - 2.0f) < 0.01f)
+            {
+                grab_ctrl_cmd->torque = -0.6f;
+            }
+        }
+        else if (current_selfcontrol_gripper == last_selfcontrol_gripper)
+        {
+            grab_ctrl_cmd->torque = grab_ctrl_cmd->torque;
+        }
+        last_selfcontrol_gripper = current_selfcontrol_gripper;
+        if (grab_ctrl_cmd->torque > 0.5f)
+        {
+            rc_data[TEMP].key_count[KEY_PRESS_WITH_SHIFT][Key_C] = 1;
+        }
+        else // 判定当前半自动是松开的
+        {
+            rc_data[TEMP].key_count[KEY_PRESS_WITH_SHIFT][Key_C] = 0;
+        }
+    }
+    else if (grab_control_mode == GRAB_CONTROL_HALF_AUTO)
+    {
+        // 💥 核心修复：在半自动模式下，强行同步计数值
+        // 如果半自动让夹爪关上了，我们就把键盘计数值强行同步成 1（奇数）
+        // 如果半自动让夹爪开了，我们就把键盘计数值强行同步成 0（偶数）
+        // 这样当你切回手动时，按键状态永远是和物理现状对齐的，不会乱跳！
+        current_selfcontrol_gripper = robot->self_control->unpacked_data.gripper_opened;
+        last_selfcontrol_gripper = current_selfcontrol_gripper;
+        if (grab_ctrl_cmd->torque > 0.5f) // 判定当前半自动是夹紧的
+        {
+            rc_data[TEMP].key_count[KEY_PRESS_WITH_SHIFT][Key_C] = 1;
+        }
+        else // 判定当前半自动是松开的
+        {
+            rc_data[TEMP].key_count[KEY_PRESS_WITH_SHIFT][Key_C] = 0;
+        }
+    }
     // ================= 6. 图传云台控制 (ZX, VB) =================
     // Z/X: 控制普通图传 Pitch 俯仰角
     grab_ctrl_cmd->video_pitch +=
@@ -254,6 +361,16 @@ static void MouseKeySet()
     // V/B: 控制 3508 图传 Pitch (映射到原有的 video_forward 变量上)
     grab_ctrl_cmd->video_forward +=
         (rc_data[TEMP].key[KEY_PRESS].v - rc_data[TEMP].key[KEY_PRESS].b) * grab_param.video_forward_sens_keyboard;
+
+    // ================= 机械臂标定 =================
+    if (rc_data[TEMP].key[KEY_PRESS_WITH_CTRL].q)
+    {
+        grab_ctrl_cmd->wrist_roll_cali = 1;
+    }
+    else if (rc_data[TEMP].key[KEY_PRESS_WITH_CTRL].e)
+    {
+        grab_ctrl_cmd->wrist_pitch_cali = 1;
+    }
 }
 
 /**
@@ -310,13 +427,12 @@ static void RemoteControlSet()
         {
             chassis_ctrl_cmd->chassis_mode = CHASSIS_FOLLOW;
             chassis_ctrl_cmd->wz = 0;
-            set_angle += (rc_data[TEMP].rc.dial-20) * 0.0001;
+            set_angle += (rc_data[TEMP].rc.dial - 20) * 0.0001;
         }
         else
         {
             chassis_ctrl_cmd->chassis_mode = CHASSIS_FOLLOW;
         }
-        chassis_ctrl_cmd->wz = 0;
     }
     // 右[下]：控制底盘断电，但不触发整机紧急停止
     else if (switch_is_down(rc_data[TEMP].rc.switch_right))
@@ -326,8 +442,6 @@ static void RemoteControlSet()
     // 右[上]：进入爬楼梯总模式，根据左拨杆细分姿态
     else if (switch_is_up(rc_data[TEMP].rc.switch_right))
     {
-        chassis_ctrl_cmd->wz = 0;
-
         // 如果刚切过来，还没完成防抖，先给个 IDLE 状态，防止被拦截
         if (chassis_ctrl_cmd->chassis_mode != CHASSIS_CLIMB_IDLE &&
             chassis_ctrl_cmd->chassis_mode != CHASSIS_CLIMB_BOTH_EXTEND &&
@@ -369,16 +483,21 @@ static void RemoteControlSet()
             switch_stable_cnt = 0;
         }
     }
-
     // 底盘运动控制（使用左侧摇杆）
     chassis_ctrl_cmd->vx = 60.0f * (float)rc_data[TEMP].rc.rocker_l_; // 水平方向
     chassis_ctrl_cmd->vy = 60.0f * (float)rc_data[TEMP].rc.rocker_l1; // 竖直方向
 
-    if (chassis_ctrl_cmd->chassis_mode == CHASSIS_FOLLOW)
+    if (abs(rc_data[TEMP].rc.dial) > 20)
     {
+        if (chassis_ctrl_cmd->chassis_mode == CHASSIS_CLIMB_ALL_RETRACT ||
+            chassis_ctrl_cmd->chassis_mode == CHASSIS_CLIMB_FRONT_RETRACT)
+        {
+            set_angle += (rc_data[TEMP].rc.dial - 20) * 0.0001;
+        }
         chassis_ctrl_cmd->wz = 0;
-        set_angle += rc_data[TEMP].rc.dial * 0.0001;
     }
+
+    chassis_ctrl_cmd->wz = 0;
     *rc_data_last = *rc_data;
 }
 /**
@@ -448,7 +567,7 @@ static void ProcessCustomControllerData()
 
 static void CalcOffsetAngle()
 {
-   chassis_ctrl_cmd->offset_angle = set_angle - robot->ins_data->YawTotalAngle;
+    chassis_ctrl_cmd->offset_angle = set_angle - robot->ins_data->YawTotalAngle;
 }
 
 /**
@@ -458,5 +577,29 @@ static void CalcOffsetAngle()
 GrabControlMode_e GetGrabControlMode(void)
 {
     return grab_control_mode;
+}
+
+static void Record_Current_Waypoint(void)
+{
+    // 确保不会数组越界 (假设最大 50 步)
+
+    if (save_point_trigger == 1)
+    {
+        if (custom_traj_length < 50)
+        {
+            // 记录机械臂的 6 个参数
+            custom_trajectory[custom_traj_length][0] = grab_ctrl_cmd->base_joint;
+            custom_trajectory[custom_traj_length][1] = grab_ctrl_cmd->elbow_roll;
+            custom_trajectory[custom_traj_length][2] = grab_ctrl_cmd->elbow_pitch;
+            custom_trajectory[custom_traj_length][3] = grab_ctrl_cmd->wrist_pitch;
+            custom_trajectory[custom_traj_length][4] = grab_ctrl_cmd->wrist_roll;
+            custom_trajectory[custom_traj_length][5] = grab_ctrl_cmd->torque;
+
+            custom_trajectory[custom_traj_length][6] = chassis_ctrl_cmd->lift_ratio;
+
+            custom_traj_length++; // 步数加 1
+            save_point_trigger = 0;
+        }
+    }
 }
 /* ---------------------------------------------------------------------------*/
