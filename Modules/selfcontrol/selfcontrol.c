@@ -7,7 +7,7 @@
 #include <math.h>
 #include <stdbool.h>
 
-#define SELF_CONTROL_FRAME_SIZE 64u // 接收缓冲区大小（适配新数据包格式）
+#define SELF_CONTROL_FRAME_SIZE 39u // 接收缓冲区大小
 #define ROBOT_INTERACTIVE_DATA_CMD_ID 0x0302
 
 // 下位机协议参数（与下位机 protocol_packed 固定 data_length=30 一致）
@@ -231,30 +231,37 @@ void selfcontrol_data_solve(uint8_t *frame)
     }
 }
 
-// USART 接收回调函数
-static void SelfControlUSARTCallback(void)
+// USART接收回调函数
+static void SelfControlRxCallback()
 {
-    if (self_control.usart_instance == NULL) {
-        return;
+    if (self_control.usart_instance != NULL)
+    {
+        // 1) 推断本次实际接收长度（不改 bsp）
+        uint16_t rx_len = SelfControl_GuessRxSizeFromDma(self_control.usart_instance);
+
+        // 兜底：猜不到就喂整块
+        if (rx_len == 0 || rx_len > SELF_CONTROL_FRAME_SIZE)
+        {
+            rx_len = SELF_CONTROL_FRAME_SIZE;
+        }
+
+        // 2) 可选：复制一份原始数据到模块buffer（方便你调试观察）
+        uint16_t copy_len = (rx_len > SELF_CONTROL_FRAME_SIZE) ? SELF_CONTROL_FRAME_SIZE : rx_len;
+        memcpy(self_control.selfcontrol_buff, self_control.usart_instance->recv_buff, copy_len);
+
+        // 3) 核心：流式解包，解决粘包/拆包/错位
+        SelfControl_FeedBytes(self_control.usart_instance->recv_buff, rx_len);
     }
-
-    uint16_t rx_len = SelfControl_GuessRxSizeFromDma(self_control.usart_instance);
-
-    if (rx_len == 0 || rx_len > self_control.usart_instance->recv_buff_size) {
-        return;  // 直接返回，不处理无效数据
-    }
-
-    SelfControl_FeedBytes(self_control.usart_instance->recv_buff, rx_len);
 }
 
 // 初始化函数
 SelfC *SelfControlInit(UART_HandleTypeDef *usart_handle)
 {
     USART_Init_Config_s conf;
-    conf.module_callback = SelfControlUSARTCallback;
+    conf.module_callback = SelfControlRxCallback;
     conf.usart_handle = usart_handle;
     conf.recv_buff_size = SELF_CONTROL_FRAME_SIZE;
-    // 直接将 USART 实例保存到模块结构体中
+    // 直接将USART实例保存到模块结构体中
     self_control.usart_instance = USARTRegister(&conf);
 
     return &self_control;
