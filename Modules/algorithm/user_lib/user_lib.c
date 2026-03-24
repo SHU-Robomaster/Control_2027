@@ -134,7 +134,7 @@ void slope_following(float target, float __packed* set, float acc_d) {
 /**
  * @brief 基于恒功率模型的动态斜坡更新
  */
-float ramp_controller_update(Ramp_Controller_t* ramp, float input_v, float dt) {
+float ramp_controller_update(Ramp_Controller_t* ramp, float input_v, float actual_v, float dt) {
   // 1. 输入限幅
   if (input_v > ramp->max_v) input_v = ramp->max_v;
   if (input_v < -ramp->max_v) input_v = -ramp->max_v;
@@ -157,8 +157,8 @@ float ramp_controller_update(Ramp_Controller_t* ramp, float input_v, float dt) {
       // Acc_limit = P_const / v  =>  Acc_limit = (Max_Acc * Base_V) / Current_V
       current_limit = (ramp->max_accel * ramp->accel_base_speed) / abs_v;
       // 选填：为了防止加速度衰减得太狠（比如速度极高时加速度趋近0导致无法达到满速）
-      // 可以设置一个最低下限，比如 0.5 m/s^2
-      if (current_limit < 0.5f) current_limit = 0.5f;
+      // 可以设置一个最低下限，比如 0.5 m/s^2 -> 改为 0.05f
+      if (current_limit < 0.05f) current_limit = 0.05f;
     }
   } else {
     // 减速区：高速时衰减刹车力度，防止轮腿前倾翻车
@@ -182,10 +182,26 @@ float ramp_controller_update(Ramp_Controller_t* ramp, float input_v, float dt) {
     ramp->expected_a = (input_v - ramp->planning_v) / dt;
     ramp->planning_v = input_v;
   }
-  return ramp->planning_v;
+  
+  // 5. 增加实际速度静差前馈补偿
+  float output_v = ramp->planning_v;
+  if (ramp->k_error_ff > 0.0f) {
+    float vel_err = ramp->planning_v - actual_v;
+    output_v += ramp->k_error_ff * vel_err;
+  }
+
+  // 6. 输出限幅
+  // if (output_v > ramp->max_v) output_v = ramp->max_v;
+  // if (output_v < -ramp->max_v) output_v = -ramp->max_v;
+  
+  return output_v;
 }
 
-// 弧度格式化为-PI~PI
+float soft_limit(float x, float lim) {
+    if (fabsf(x) <= lim) return x;
+    float sign = (x > 0) ? 1.0f : -1.0f;
+    return sign * (lim + (fabsf(x) - lim) / (1.0f + (fabsf(x) - lim)));
+}
 
 // 角度格式化为-180~180
 float theta_format(float Ang) { return loop_float_constrain(Ang, -180.0f, 180.0f); }

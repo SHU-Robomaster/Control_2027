@@ -15,10 +15,12 @@
 #include "parallel_leg.h"
 #include "speed_observer.h"
 #include "user_lib.h"
+#include "referee.h"
 
 static ChassisInstance* chassis;
 static LegInstance* leg[2];
 static Chassis_Ctrl_Cmd_s* chassis_ctrl_cmd;
+static referee_info_t *referee_data;
 
 /**
  * @brief  计算LQR增益矩阵K
@@ -83,7 +85,8 @@ static void StateVarUpdate(void) {
   SpeedEstimate();
   sv->v_b_h = chassis->vaEstimateKF.FilteredValue[0];
   // 位移积分
-  if (chassis->update_flag.is_controlled || (leg[0]->update_flag.is_off_ground && leg[1]->update_flag.is_off_ground)) {
+  if (chassis->update_flag.is_controlled || sv->v_b_h > 0.15f ||
+      (leg[0]->update_flag.is_off_ground || leg[1]->update_flag.is_off_ground)) {
     sv->x_b_h = 0.0f;
   } else {
     sv->x_b_h += ((sv->v_b_h + chassis->last_state_var.v_b_h) / 2.0f) * chassis->dt;
@@ -118,27 +121,7 @@ static float MotorPowerCalc(const float k[6], float I, float w) {
   return (P > 0.0f) ? P : 0.0f;
 }
 
-/**
- * @brief  功率控制主逻辑（无超级电容版本）
- *
- * 对应SJTU文档中的功率控制思路（简化版，无 f1(Vcap) 和 f2(Ebuffer)）：
- *
- *   P_ref = P_limit                          （无超级电容，直接使用上限）
- *   ṡd_max = Kp * sqrt(P_ref)               （开环基准速度）
- *           + PI(P_limit - P_filtered)       （闭环修正）
- *
- * 执行流程：
- *   Step 1: 同步功率上限 P_limit
- *   Step 2: 估算当前总功率 P_total，低通滤波得 P_filtered
- *   Step 3: 计算开环基准最大速度 vel_max_base
- *   Step 4: PI闭环计算速度修正量 delta_vel
- *   Step 5: vel_max = vel_max_base + delta_vel，非对称低通滤波
- *   Step 6: 对目标速度做幅值限制
- *   Step 7: 斜率限制，输出 limited_vx
- *
- * @note 无超级电容时，不再需要 E_buffer、buffer_ratio 等虚拟缓冲量。
- *       功率超限完全靠 PI 闭环 + vel_max 非对称低通来抑制。
- */
+
 static void PowerControl(void) {
   PowerCtrl_t* pc = &chassis->power_ctrl;
 
@@ -260,25 +243,27 @@ static void LocomotionController(void) {
   float l_r = leg[0]->virtual_model.length;
   LQR_K_Calc(chassis->LQR_K, chassis->param.LQR_K_Coefficients, l_l, l_r);
   // 减小phi和dphi的权重
-  chassis->LQR_K[0][2] *= 0.2f;
-  chassis->LQR_K[0][3] *= 0.2f;
-  chassis->LQR_K[1][2] *= 0.2f;
-  chassis->LQR_K[1][3] *= 0.2f;
+  // chassis->LQR_K[0][2] *= 0.2f;
+  // chassis->LQR_K[0][3] *= 0.2f;
+  // chassis->LQR_K[1][2] *= 0.2f;
+  // chassis->LQR_K[1][3] *= 0.2f;
 
   // TODO: 状态误差限幅
   float state_err[10];
-  state_err[0] = (sv->x_b_h - 0.0f) * 1;
-  state_err[1] = (sv->v_b_h - chassis_ctrl_cmd->vx) * 1;
+  state_err[0] = sv->x_b_h - 0.0f;
+  state_err[1] = sv->v_b_h - chassis_ctrl_cmd->vx;
   // state_err[1] = (sv->v_b_h - chassis->limited_vx) * 1;
-  // 限幅 phi 到 [-pi/3, pi/3]
-  state_err[2] = sv->phi - chassis_ctrl_cmd->target_yaw * 1;
-  state_err[3] = sv->dphi - chassis_ctrl_cmd->wz * 1;
-  state_err[4] = sv->theta_l - chassis_ctrl_cmd->theta_ff * 1;
-  state_err[5] = sv->dtheta_l * 1;
-  state_err[6] = sv->theta_r - chassis_ctrl_cmd->theta_ff * 1;
-  state_err[7] = sv->dtheta_r * 1;
-  state_err[8] = sv->theta_b * 1;
-  state_err[9] = sv->dtheta_b * 1;
+  VAL_LIMIT(state_err[1], -2.7f, 2.7f);
+  state_err[2] = sv->phi - chassis_ctrl_cmd->target_yaw;
+  VAL_LIMIT(state_err[2], -0.52f, 0.52f);  // ±30°
+  state_err[3] = sv->dphi - 0;
+  VAL_LIMIT(state_err[3], -2.0f, 2.0f);
+  state_err[4] = sv->theta_l - chassis_ctrl_cmd->theta_ff;
+  state_err[5] = sv->dtheta_l;
+  state_err[6] = sv->theta_r - chassis_ctrl_cmd->theta_ff;
+  state_err[7] = sv->dtheta_r;
+  state_err[8] = sv->theta_b;
+  state_err[9] = sv->dtheta_b;
 
   /* u[0] = T_{r→b} (hip torque on body, same convention as virtual_model.Tp)
    * u[1] = T_{l→b}
@@ -291,10 +276,26 @@ static void LocomotionController(void) {
       u[i] -= chassis->LQR_K[i][j] * state_err[j];
     }
   }
+
+  /* 离地检测逻辑：T置零，Tp只保留theta的影响（不包含theta_b） */
+  /* 右腿 leg[0] */
+  if (leg[0]->update_flag.is_off_ground) {
+    u[2] = 0.0f;
+    // theta_r (idx 6) 和 dtheta_r (idx 7)
+    u[0] = (-chassis->LQR_K[0][6] * state_err[6] - chassis->LQR_K[0][7] * state_err[7]) * 0.5f;
+    u[0] = (-chassis->LQR_K[0][8] * state_err[8] - chassis->LQR_K[0][9] * state_err[9]) * 0.5f;
+  }
+  /* 左腿 leg[1] */
+  if (leg[1]->update_flag.is_off_ground) {
+    u[3] = 0.0f;
+    // theta_l (idx 4) 和 dtheta_l (idx 5)
+    u[1] = -chassis->LQR_K[1][4] * state_err[4] - chassis->LQR_K[1][5] * state_err[5];
+  }
+
   leg[0]->virtual_model.Tp = u[0];
   leg[1]->virtual_model.Tp = u[1];
-  leg[0]->real_model.T = leg[0]->update_flag.is_off_ground ? 0.0f : u[2];
-  leg[1]->real_model.T = leg[1]->update_flag.is_off_ground ? 0.0f : u[3];
+  leg[0]->real_model.T = u[2];
+  leg[1]->real_model.T = u[3];
 }
 
 /*
@@ -309,14 +310,21 @@ static void LegController(void) {
   float f_psi = PIDCalculate(&chassis->roll_PID, chassis->imu->Roll * DEGREE_2_RAD, chassis_ctrl_cmd->roll);
   float l_avg = (leg[0]->virtual_model.length + leg[1]->virtual_model.length) * 0.5f;
   float f_l_r =
-      PIDCalculate(&chassis->length_PID[0], leg[0]->virtual_model.length, chassis->chassis_ctrl_cmd.leg_length);
+      PIDCalculate(&chassis->leg[0]->length_PID, leg[0]->virtual_model.length, chassis->chassis_ctrl_cmd.leg_length);
   float f_l_l =
-      PIDCalculate(&chassis->length_PID[1], leg[1]->virtual_model.length, chassis->chassis_ctrl_cmd.leg_length);
+      PIDCalculate(&chassis->leg[1]->length_PID, leg[1]->virtual_model.length, chassis->chassis_ctrl_cmd.leg_length);
   float f_gravity = 0.5f * chassis->param.body_mass * 9.81f;
   float f_inertial = 0.5f * chassis->param.body_mass * (l_avg / chassis->param.track_width) * chassis->state_var.dphi *
                      chassis->state_var.v_b_h;
-  leg[1]->virtual_model.F = f_psi + f_l_l + f_gravity - f_inertial;
-  leg[0]->virtual_model.F = -f_psi + f_l_r + f_gravity + f_inertial;
+
+  leg[0]->virtual_model.F = -f_psi + f_l_r + f_gravity + f_inertial * 5.5;
+  if (leg[0]->update_flag.is_off_ground) {
+    leg[0]->virtual_model.F = -f_psi * 0.3f + f_l_r + f_gravity;
+  }
+  leg[1]->virtual_model.F = f_psi + f_l_l + f_gravity - f_inertial * 5.5;
+  if (leg[1]->update_flag.is_off_ground) {
+    leg[1]->virtual_model.F = f_psi * 0.3f + f_l_r + f_gravity;
+  }
 }
 
 static void ChassisCtrlUpdate(void) {
@@ -334,18 +342,47 @@ static void ChassisCtrlUpdate(void) {
   LegModelUpdate(leg[1], chassis->imu);
 
   StateVarUpdate();
+
+  // static float smoothed_target_yaw = 0.0f;
+  // if (chassis->update_flag.is_restart) {
+  //   smoothed_target_yaw = chassis->state_var.phi;  // 重启时同步
+  // }
+  // float yaw_diff = chassis_ctrl_cmd->target_yaw - smoothed_target_yaw;
+  // // 归一化到 [-π, π]
+  // while (yaw_diff > PI) yaw_diff -= 2.0f * PI;
+  // while (yaw_diff < -PI) yaw_diff += 2.0f * PI;
+  // // 最大转向速率 3 rad/s，可调
+  // float max_step = 3.0f * chassis->dt;
+  // VAL_LIMIT(yaw_diff, -max_step, max_step);
+  // smoothed_target_yaw += yaw_diff;
+  // chassis_ctrl_cmd->target_yaw = smoothed_target_yaw;
+
   // PowerControl();
   LocomotionController();
   LegController();
 
-  if (chassis->jump_state == JUMP_STATE_EXTEND) {
-    float jump_f = chassis_ctrl_cmd->jump_force;
-    leg[0]->virtual_model.F = jump_f;
-    leg[1]->virtual_model.F = jump_f;
-  } else {
-    VAL_LIMIT(leg[0]->virtual_model.F, -1500.0f, 1500.0f);
-    VAL_LIMIT(leg[1]->virtual_model.F, -1500.0f, 1500.0f);
+  // 状态机形式处理不同跳跃状态下的腿部力分配
+  switch (chassis->jump_state) {
+    case JUMP_STATE_EXTEND: {
+      // 起跳时给两条腿注入跳跃力
+      float jump_f = chassis_ctrl_cmd->jump_force;
+      leg[0]->virtual_model.F = jump_f;
+      leg[1]->virtual_model.F = jump_f;
+      break;
+    }
+    case JUMP_STATE_RETRACT: {
+      // 收腿时加入前馈力以更快速收腿
+      const float retract_feedforward = -250.0f;  // 可调整收腿前馈力大小
+      leg[0]->virtual_model.F += retract_feedforward;
+      leg[1]->virtual_model.F += retract_feedforward;
+      break;
+    }
+    default: {
+      break;
+    }
   }
+  VAL_LIMIT(leg[0]->virtual_model.F, -3500.0f, 3500.0f);
+  VAL_LIMIT(leg[1]->virtual_model.F, -3500.0f, 3500.0f);
 
   chassis->delta_theta_comp =
       PIDCalculate(&chassis->delta_theta_PID, leg[0]->virtual_model.theta - leg[1]->virtual_model.theta, 0);
@@ -353,11 +390,22 @@ static void ChassisCtrlUpdate(void) {
     leg[i]->virtual_model.Tp -= (float)(1 - 2 * i) * chassis->delta_theta_comp;
   }
 
-  JointTorqueUpdate(leg[0]);
-  JointTorqueUpdate(leg[1]);
+  for (int i = 0; i < 2; i++) {
+    JointTorqueUpdate(leg[i]);
+    // SpringCompensation(leg[i]);
+    JointLimitBarrier(leg[i]);
+  }
 }
 
 static void ChassisRecovery(void) {
+  // if ((fabsf(chassis->imu->Pitch) < 3.0f) && (fabsf(chassis->chassis_ctrl_cmd.target_yaw) < 10.0f * RAD_2_DEGREE)) {
+  //   chassis->update_flag.is_recovered = 1;
+  // } else {
+  //   chassis->update_flag.is_recovered = 0;
+  // }
+  // 将target_yaw对齐到当前底盘航向，避免LQR启动时产生大yaw误差
+  chassis_ctrl_cmd->target_yaw = chassis->imu->YawTotalAngle * DEGREE_2_RAD;
+
   // 1. 清除状态并设置外环为角度环，参考值为 -0.1/0.1，准备复位
   chassis->update_flag.is_controlled = 0;
   for (int i = 0; i < 2; i++) {
@@ -393,6 +441,52 @@ static void ChassisRecovery(void) {
   }
 }
 
+static void SuperCapStateMachine() {
+  switch (chassis->super_cap_mode)
+  {
+    case SAFETY_MODE:
+      if (chassis->super_cap->cap_msg.cap_v > 18.0f)
+        chassis->super_cap_mode = PASSIVE_MODE;
+      chassis->chassis_ctrl_cmd.max_power =
+        300;  // referee_data->GameRobotState.chassis_power_limit;//TODO:用超电记得改;
+      break;
+    case FORCED_CHARGING_MODE:
+      if (chassis->super_cap->cap_msg.cap_v < 8.0f)
+        chassis->super_cap_mode = SAFETY_MODE;
+      if (chassis->super_cap->cap_msg.cap_v > 18.0f)
+        chassis->super_cap_mode = PASSIVE_MODE;
+      chassis->chassis_ctrl_cmd.max_power = (uint16_t)(0.4 * referee_data->GameRobotState.chassis_power_limit);
+      break;
+    case CHARGING_MODE:
+      if (chassis->super_cap->cap_msg.cap_v < 10.0f)
+        chassis->super_cap_mode = FORCED_CHARGING_MODE;
+      if (chassis->super_cap->cap_msg.cap_v > 18.0f)
+        chassis->super_cap_mode = PASSIVE_MODE;
+      chassis->chassis_ctrl_cmd.max_power =
+          referee_data->GameRobotState.chassis_power_limit -
+          (uint16_t)powf((float)referee_data->GameRobotState.chassis_power_limit * 0.05f, 2);
+      break;
+    case PASSIVE_MODE:
+      if (chassis_ctrl_cmd->SuperCapBoost == 1)
+        chassis->super_cap_mode = ACTIVE_MODE;
+      if (chassis->super_cap->cap_msg.cap_v < 12.0f)
+        chassis->super_cap_mode = CHARGING_MODE;
+      chassis->chassis_ctrl_cmd.max_power =
+          referee_data->GameRobotState.chassis_power_limit -
+          (uint16_t)powf((float)referee_data->GameRobotState.chassis_power_limit * 0.04f, 2);
+      break;
+    case ACTIVE_MODE:
+      if (chassis->super_cap->cap_msg.cap_v < 12.0f)
+        chassis->super_cap_mode = CHARGING_MODE;
+      if (chassis_ctrl_cmd->SuperCapBoost != 1)
+        chassis->super_cap_mode = PASSIVE_MODE;
+      chassis->chassis_ctrl_cmd.max_power = 200;
+      break;
+    default:
+      chassis->super_cap_mode = SAFETY_MODE;
+  }
+}
+
 static void ChassisJump(void) {
   switch (chassis->jump_state) {
     case JUMP_STATE_COMPRESS:
@@ -412,6 +506,7 @@ static void ChassisJump(void) {
       ChassisCtrlUpdate();
       if (fabsf(leg[0]->virtual_model.length - chassis->param.leg_min_length) <= 0.05f &&
           fabsf(leg[1]->virtual_model.length - chassis->param.leg_min_length) <= 0.05f) {
+        osDelay(200);
         chassis->jump_state = JUMP_STATE_IDLE;
       }
       break;
@@ -424,8 +519,8 @@ static void ChassisJump(void) {
 
 static void LimitChassisOutput(void) {
   for (int i = 0; i < 2; i++) {
-    VAL_LIMIT(leg[i]->real_model.Tp_1, -32.0f, 32.0f);
-    VAL_LIMIT(leg[i]->real_model.Tp_2, -32.0f, 32.0f);
+    VAL_LIMIT(leg[i]->real_model.Tp_1, -33.0f, 33.0f);
+    VAL_LIMIT(leg[i]->real_model.Tp_2, -33.0f, 33.0f);
     VAL_LIMIT(leg[i]->real_model.T, -2.45f, 2.45f);
     DMMotorSetRef(leg[i]->joint_motor[0], leg[i]->real_model.Tp_1);
     DMMotorSetRef(leg[i]->joint_motor[1], leg[i]->real_model.Tp_2);
@@ -444,13 +539,12 @@ static void LimitChassisOutput(void) {
 ChassisInstance* ChassisInit(Chassis_Init_Config_s* chassis_init_config) {
   ChassisInstance* chassis_instance = (ChassisInstance*)zmalloc(sizeof(ChassisInstance));
 
-  chassis_instance->leg[0] = LegInit(&chassis_init_config->leg_init_config[0]);
+  referee_data = GetReferee();
   chassis_instance->leg[1] = LegInit(&chassis_init_config->leg_init_config[1]);
+  chassis_instance->leg[0] = LegInit(&chassis_init_config->leg_init_config[0]);
 
   PIDInit(&chassis_instance->delta_theta_PID, &chassis_init_config->delta_theta_PID_config);
   PIDInit(&chassis_instance->roll_PID, &chassis_init_config->roll_PID_config);
-  PIDInit(&chassis_instance->length_PID[0], &chassis_init_config->length_PID_config);
-  PIDInit(&chassis_instance->length_PID[1], &chassis_init_config->length_PID_config);
   chassis_instance->imu = INS_Init(&chassis_init_config->imu_init_config);
   xvEstimateKF_Init(&chassis_instance->vaEstimateKF);
 
@@ -487,11 +581,14 @@ ChassisInstance* ChassisInit(Chassis_Init_Config_s* chassis_init_config) {
   chassis_instance->update_flag.is_first_update = 1;
   chassis_instance->update_flag.is_restart = 1;
   chassis_instance->update_flag.is_controlled = 0;
+  // chassis_instance->update_flag.is_recovered = 0;
 
   chassis = chassis_instance;
   leg[0] = chassis->leg[0];
   leg[1] = chassis->leg[1];
   chassis_ctrl_cmd = &chassis->chassis_ctrl_cmd;
+
+  chassis->super_cap_mode = SAFETY_MODE;
 
   DWT_GetDeltaT(&chassis->DWT_CNT);
   return chassis_instance;
@@ -513,6 +610,12 @@ void ChassisTask(void) {
     }
   }
 
+  SuperCapStateMachine();
+
+  // if (chassis->update_flag.is_recovered == 0) {
+  //   chassis->chassis_ctrl_cmd.chassis_mode = CHASSIS_RECOVERY;
+  // }
+
   switch (chassis->chassis_ctrl_cmd.chassis_mode) {
     case CHASSIS_RECOVERY:
       ChassisRecovery();
@@ -530,8 +633,8 @@ void ChassisTask(void) {
       break;
     case CHASSIS_JUMP_START:
       if (chassis->jump_state == JUMP_STATE_COMPRESS) {
-        if (fabsf(leg[0]->virtual_model.length - chassis->param.leg_min_length) <= 0.02f &&
-            fabsf(leg[1]->virtual_model.length - chassis->param.leg_min_length) <= 0.02f) {
+        if (fabsf(leg[0]->virtual_model.length - chassis->param.leg_min_length) <= 0.05f &&
+            fabsf(leg[1]->virtual_model.length - chassis->param.leg_min_length) <= 0.05f) {
           chassis->jump_state = JUMP_STATE_EXTEND;
         }
       }
@@ -540,6 +643,9 @@ void ChassisTask(void) {
     default:
       break;
   }
+
+  SuperCapSendMessage(chassis->super_cap, (int16_t)referee_data->GameRobotState.chassis_power_limit, referee_data->PowerHeatData.buffer_energy,
+                    referee_data->GameRobotState.power_management_chassis_output);
 
   LimitChassisOutput();
 }

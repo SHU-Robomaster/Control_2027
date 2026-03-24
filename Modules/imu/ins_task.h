@@ -71,12 +71,21 @@ typedef struct {
  */
 typedef struct {
   uint8_t flag;  // 参数更新标志位，当参数发生变化时置1
+  uint8_t offset_flag; //是否采用离线标注参数，0-在线标定 1-离线标定
 
   float scale[3];  // 三轴标度因数修正系数 [0]-X轴 [1]-Y轴 [2]-Z轴
 
   float Yaw;    // Yaw轴安装偏角修正 单位: °
   float Pitch;  // Pitch轴安装偏角修正 单位: °
   float Roll;   // Roll轴安装偏角修正 单位: °
+  float GyroOffset[3];
+  // ==================== 【新增】 ====================
+  // IMU中心相对于底盘旋转中心的物理偏移量 (单位: 米)
+  // X: 前后偏移 (前正后负)
+  // Y: 左右偏移 (左正右负 或 视你的坐标系而定)
+  // Z: 上下偏移 (通常Z轴向心力影响较小，可填0)
+  float CenterOffset[3];
+  // =================================================
 } IMU_Init_Config_s;
 
 /**
@@ -148,5 +157,13 @@ void BodyFrameToEarthFrame(const float *vecBF, float *vecEF, float *q);
  * @param q
  */
 void EarthFrameToBodyFrame(const float *vecEF, float *vecBF, float *q);
+
+/**
+ * @brief 【新增】IMU杆臂补偿 (消除高速旋转时的向心加速度)
+ * @param accel 当前三轴加速度 (m/s^2) [将被就地修改]
+ * @param gyro  当前三轴角速度 (rad/s)
+ * @param offset IMU中心到旋转中心的偏移量 (m)
+ */
+static void IMU_LeverArm_Compensation(float accel[3], float gyro[3], float offset[3]);
 
 #endif

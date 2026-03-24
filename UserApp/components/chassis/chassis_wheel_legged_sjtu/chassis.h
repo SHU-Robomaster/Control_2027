@@ -24,6 +24,7 @@
 
 #include "ins_task.h"
 #include "parallel_leg.h"
+#include "super_cap.h"
 
 // 中科大的功率模型
 // ===== M3508轮毂电机 6参数模型系数 =====
@@ -34,30 +35,30 @@
 #define WHEEL_K4 0.1580143850678086f
 #define WHEEL_K5 2.896721772539512e-05f
 // ===== 功率控制默认参数 =====
-#define POWER_DEFAULT_LIMIT   60.0f   // 默认功率上限 (W)
-#define POWER_KP_VEL          0.25f    // 速度增益: v_max = Kp * sqrt(P_limit)
-#define POWER_VEL_HARD_LIMIT  2.5f    // 速度硬限幅 (m/s)
-#define POWER_VEL_MIN         0.1f    // 速度最小值，防止完全停止 (m/s)
+#define POWER_DEFAULT_LIMIT 60.0f  // 默认功率上限 (W)
+#define POWER_KP_VEL 0.25f         // 速度增益: v_max = Kp * sqrt(P_limit)
+#define POWER_VEL_HARD_LIMIT 2.5f  // 速度硬限幅 (m/s)
+#define POWER_VEL_MIN 0.1f         // 速度最小值，防止完全停止 (m/s)
 // ===== 功率PI控制器参数 =====
 // 功率误差(W) → 速度修正量(m/s)
 // 经验值：60W功率上限，超10W误差 → 速度修正约0.1m/s
-#define POWER_PI_KP           0.003f  // 比例增益 (m/s per W)
-#define POWER_PI_KI           0.001f  // 积分增益 (m/s per W·s)
-#define POWER_PI_INTEGRAL_MAX 1.0f    // 积分限幅 (m/s)，防止windup
+#define POWER_PI_KP 0.003f          // 比例增益 (m/s per W)
+#define POWER_PI_KI 0.001f          // 积分增益 (m/s per W·s)
+#define POWER_PI_INTEGRAL_MAX 1.0f  // 积分限幅 (m/s)，防止windup
 // ===== 速度斜率限制参数 =====
-#define POWER_VX_RAMP_ACC     3.0f    // 加速斜率 (m/s²)
-#define POWER_VX_RAMP_DEC     4.0f    // 减速斜率 (m/s²)
+#define POWER_VX_RAMP_ACC 3.0f  // 加速斜率 (m/s²)
+#define POWER_VX_RAMP_DEC 4.0f  // 减速斜率 (m/s²)
 // ===== 功率低通滤波参数 =====
 // P_est 一阶低通滤波，防止电流噪声导致 vel_max 抖动
 // alpha越小滤波越强，但响应越慢
 // 建议：控制周期1ms时，alpha=0.1 对应约10ms滤波时间常数
-#define POWER_LPF_ALPHA       0.02f
+#define POWER_LPF_ALPHA 0.02f
 // ===== 大疆M3508电调换算系数 =====
-#define DJI_CURRENT_SCALE     (16384.0f / 20.0f)  // (LSB/A)
+#define DJI_CURRENT_SCALE (16384.0f / 20.0f)  // (LSB/A)
 // ===== vel_max 低通滤波参数 =====
 // 下降时快速响应（防止超功率），上升时缓慢恢复（防止振荡）
-#define VEL_MAX_ALPHA_DOWN    0.20f   // 下降低通系数（越大响应越快）
-#define VEL_MAX_ALPHA_UP      0.01f   // 上升低通系数（越小恢复越慢）
+#define VEL_MAX_ALPHA_DOWN 0.20f  // 下降低通系数（越大响应越快）
+#define VEL_MAX_ALPHA_UP 0.01f    // 上升低通系数（越小恢复越慢）
 typedef enum {
   CHASSIS_POWER_OFF = 0,
   CHASSIS_RECOVERY,
@@ -84,6 +85,7 @@ typedef struct {
   int chassis_speed_buff;
   uint16_t max_power;
   Chassis_Mode_e chassis_mode;
+  uint8_t SuperCapBoost;
 } Chassis_Ctrl_Cmd_s;
 /* SJTU model: 10-dim state vector */
 typedef struct {
@@ -101,6 +103,15 @@ typedef struct {
 
 /* K matrix 4x10, 2D poly fitting coeffs [p00,p10,p01,p20,p11,p02] per element */
 
+//超级电容策略结构体
+typedef enum {
+  SAFETY_MODE=0,//安全模式，超电电压低于8伏时进入，大于18伏退出，底盘限制30W
+  PASSIVE_MODE,//被动模式，超电电压正常时的工作模式
+  ACTIVE_MODE,//，主动模式，主动使用超电能量
+  CHARGING_MODE,//充电模式，衰减底盘功率，保障电容电压健康
+  FORCED_CHARGING_MODE,//强制充电模式，更极端的功率衰减，强制超电快速充电
+} SuperCapMode;
+
 typedef struct {
   float track_width;
   float body_mass;
@@ -115,8 +126,8 @@ typedef struct {
   Leg_Init_Config_s leg_init_config[2];
   PID_Init_Config_s delta_theta_PID_config;
   PID_Init_Config_s roll_PID_config;
-  PID_Init_Config_s length_PID_config;
   IMU_Init_Config_s imu_init_config;
+  SuperCap_Init_Config_s super_cap_config;
 } Chassis_Init_Config_s;
 
 /**
@@ -133,19 +144,19 @@ typedef struct {
   // ===== 6参数功率模型系数 =====
   float wheel_k[6];
   // ===== 实时状态 =====
-  float P_wheel_L;    // 左轮估算功率 (W)
-  float P_wheel_R;    // 右轮估算功率 (W)
-  float P_total;      // 总估算功率（未滤波）(W)
-  float P_filtered;   // 总功率低通滤波值 (W)，用于PI控制器输入
+  float P_wheel_L;   // 左轮估算功率 (W)
+  float P_wheel_R;   // 右轮估算功率 (W)
+  float P_total;     // 总估算功率（未滤波）(W)
+  float P_filtered;  // 总功率低通滤波值 (W)，用于PI控制器输入
   // ===== 控制参数 =====
-  float P_limit;      // 当前功率上限 (W)，来自裁判系统
-  float vel_max;      // 当前允许最大速度 (m/s)，经过PI修正和低通滤波
+  float P_limit;  // 当前功率上限 (W)，来自裁判系统
+  float vel_max;  // 当前允许最大速度 (m/s)，经过PI修正和低通滤波
   // ===== PI控制器状态 =====
   float pi_integral;  // 积分项累积值 (m/s)
   // ===== 可调参数 =====
-  float Kp_vel;       // 开环速度-功率映射增益
-  float Kp_power;     // 功率PI比例增益
-  float Ki_power;     // 功率PI积分增益
+  float Kp_vel;    // 开环速度-功率映射增益
+  float Kp_power;  // 功率PI比例增益
+  float Ki_power;  // 功率PI积分增益
   // ===== 斜率限制状态 =====
   float vx_ramp;      // 当前斜率限制后的速度（输出给LQR）(m/s)
   float vx_ramp_acc;  // 加速斜率 (m/s²)
@@ -167,11 +178,10 @@ typedef struct {
   LegInstance* leg[2];
   PIDInstance delta_theta_PID;
   PIDInstance roll_PID;
-  PIDInstance length_PID[2];  // 每腿单独腿长环
 
   // ===== 功率控制 =====
   PowerCtrl_t power_ctrl;
-  float limited_vx;     // 经过功率限制后输入LQR的目标速度 (m/s)
+  float limited_vx;  // 经过功率限制后输入LQR的目标速度 (m/s)
 
   float delta_theta_comp;
 
@@ -180,10 +190,14 @@ typedef struct {
   uint32_t DWT_CNT;
   float dt;
   struct {
-    uint8_t is_first_update : 1;  // 观测器和状态变量是否完成第一次更新
-    uint8_t is_restart : 1;       // 是否需要重启更新（如时间步长过大时）
-    uint8_t is_controlled : 1;    // 是否处于受控状态, 1表示受控（如有前进指令时）, 0表示非受控, 用于切换控制策略
+    uint8_t is_first_update : 1;    // 观测器和状态变量是否完成第一次更新
+    uint8_t is_restart : 1;         // 是否需要重启更新（如时间步长过大时）
+    uint8_t is_controlled : 1;      // 是否处于受控状态, 1表示受控（如有前进指令时）, 0表示非受控, 用于切换控制策略
+    uint8_t is_recovered : 1;       // 本次倒地自起是否已完成，pitch<阈值后置1并退出 recovery，未失控时由上层清零
   } update_flag;
+
+  SuperCapInstance* super_cap;
+  SuperCapMode super_cap_mode;
 } ChassisInstance;
 
 ChassisInstance* ChassisInit(Chassis_Init_Config_s* chassis_init_config);

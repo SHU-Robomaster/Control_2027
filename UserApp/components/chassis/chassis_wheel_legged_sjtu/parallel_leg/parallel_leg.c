@@ -136,11 +136,140 @@ static void OffGroundDetection(LegInstance* leg) {
 #define FN_FILTER_COEF 0.2f
   vm->FN = vm->FN * (1.0f - FN_FILTER_COEF) + current_FN * FN_FILTER_COEF;
 
-  if (vm->FN < 30.0f) {
+  if (vm->FN < 50.0f) {
     leg->update_flag.is_off_ground = 1;
   } else {
     leg->update_flag.is_off_ground = 0;
   }
+}
+
+/**
+ * @brief  计算并叠加两个关节的非线性限位力矩到 Tp_1 / Tp_2
+ *
+ * 当关节角度进入缓冲区时，产生二次方非线性回推力矩 + 单向阻尼力矩，
+ * 防止电机到达机械限位而堵转。正常工作区间内力矩严格为零。
+ */
+void JointLimitBarrier(LegInstance* leg) {
+  float* tp[2] = {&leg->real_model.Tp_1, &leg->real_model.Tp_2};
+
+  for (int i = 0; i < 2; i++) {
+    const JointLimit_Config_s* cfg = &leg->param.joint_limit[i];
+    float angle = leg->joint_motor[i]->measure.position;
+    float velocity = leg->joint_motor[i]->measure.velocity;
+    float tau = 0.0f;
+
+    // 上限缓冲区
+    float upper_threshold = cfg->angle_max - cfg->buffer_zone;
+    if (angle > upper_threshold) {
+      float d = angle - upper_threshold;
+      tau += -cfg->kp * d * d;
+      if (velocity > 0.0f) {
+        tau += -cfg->kd * velocity;
+      }
+    }
+
+    // 下限缓冲区
+    float lower_threshold = cfg->angle_min + cfg->buffer_zone;
+    if (angle < lower_threshold) {
+      float d = lower_threshold - angle;
+      tau += cfg->kp * d * d;
+      if (velocity < 0.0f) {
+        tau += -cfg->kd * velocity;
+      }
+    }
+
+    // 硬限位穿越保护：线性项叠加，确保能拉回
+    if (angle > cfg->angle_max) {
+      float overshoot = angle - cfg->angle_max;
+      tau -= cfg->kp * cfg->buffer_zone * overshoot * 10.0f;
+    }
+    if (angle < cfg->angle_min) {
+      float overshoot = cfg->angle_min - angle;
+      tau += cfg->kp * cfg->buffer_zone * overshoot * 10.0f;
+    }
+
+    if (tau > cfg->max_barrier_torque) {
+      tau = cfg->max_barrier_torque;
+    } else if (tau < -cfg->max_barrier_torque) {
+      tau = -cfg->max_barrier_torque;
+    }
+
+    *tp[i] += tau;
+  }
+}
+
+void SpringCompensation(LegInstance* leg) {
+  float k = 6000.0f;
+  float j2f = 0.06403f;  // 关节2到固定点的距离
+  float j2k = 0.12135f;  // 关节2到膝盖点的距离
+  float j2f_a = 38.66f;
+  float j2k_a = 9.01f;
+  float spring_init_length = 0.100f;
+  float alpha_1 = leg->real_model.phi1 - j2f_a * DEGREE_2_RAD + j2k_a * DEGREE_2_RAD;
+  float alpha_2 = PI - (leg->real_model.phi4 - j2k_a * DEGREE_2_RAD) - j2f_a * DEGREE_2_RAD;
+  float spring_length_1 = sqrtf(j2f * j2f + j2k * j2k - 2.0f * j2f * j2k * mcos(alpha_1));
+  float spring_length_2 = sqrtf(j2f * j2f + j2k * j2k - 2.0f * j2f * j2k * mcos(alpha_2));
+
+  float spring_F_1 = (spring_length_1 - spring_init_length) * k;
+  float spring_F_2 = (spring_length_2 - spring_init_length) * k;
+  float T1 = (j2f * msin(alpha_1) / spring_length_1) * spring_F_1 * j2k;
+  float T2 = (j2f * msin(alpha_2) / spring_length_2) * spring_F_2 * j2k;
+
+  leg->real_model.Tp_1 += T1;
+  leg->real_model.Tp_2 -= T2;
+}
+
+/**
+ * @brief   根据关节力矩反解虚拟模型的 F 和 Tp（雅可比逆映射）
+ *
+ * 已知两个关节电机的实际力矩 Tp_1、Tp_2，通过雅可比矩阵的逆
+ * 反算出虚拟模型空间中的腿部推力 F 和髋关节力矩 Tp。
+ *
+ * 映射关系：
+ *   正向（JointTorqueUpdate）:  [Tp_1, Tp_2]^T = J * [F, Tp]^T
+ *   逆向（本函数）:             [F, Tp]^T = J^{-1} * [Tp_1, Tp_2]^T
+ *
+ * @param[in,out] leg    腿部实例
+ * @param[in]     Tp_1   关节0（phi1侧）的实际力矩 (Nm)
+ * @param[in]     Tp_2   关节1（phi4侧）的实际力矩 (Nm)
+ *
+ * @note 调用前需确保 RealModelUpdate() 和 VirtualModelUpdate() 已执行，
+ *       以保证 phi1~phi4、phi、length 等几何量为最新值。
+ *       函数会同步更新 leg->J[][] 雅可比矩阵。
+ *       解算结果写入 vm->F 和 vm->Tp。
+ */
+void VirtualForceFromJointTorque(LegInstance* leg, float Tp_1, float Tp_2) {
+  Real_Model_t* rm = &leg->real_model;
+  Virtual_Model_t* vm = &leg->virtual_model;
+  Leg_Param_t* p = &leg->param;
+  /* ── Step 1: 计算雅可比矩阵（与 JointTorqueUpdate 完全一致）── */
+  float denominator = msin(rm->phi3 - rm->phi2);
+  if (fabsf(denominator) < 1e-4f)
+    denominator = (denominator >= 0.0f) ? 1e-4f : -1e-4f;
+  leg->J[0][0] = (p->rod_length[0] * msin(vm->phi - rm->phi3) *
+                   msin(rm->phi1 - rm->phi2)) /
+                  denominator;
+  leg->J[0][1] = (p->rod_length[0] * mcos(vm->phi - rm->phi3) *
+                   msin(rm->phi1 - rm->phi2)) /
+                  (vm->length * denominator);
+  leg->J[1][0] = (p->rod_length[3] * msin(vm->phi - rm->phi2) *
+                   msin(rm->phi3 - rm->phi4)) /
+                  denominator;
+  leg->J[1][1] = (p->rod_length[3] * mcos(vm->phi - rm->phi2) *
+                   msin(rm->phi3 - rm->phi4)) /
+                  (vm->length * denominator);
+  /* ── Step 2: 计算行列式并保护除零 ── */
+  float det = leg->J[0][0] * leg->J[1][1] - leg->J[0][1] * leg->J[1][0];
+  if (fabsf(det) < 1e-6f)
+    det = (det >= 0.0f) ? 1e-6f : -1e-6f;
+  /* ── Step 3: 逆矩阵求解 ──
+   *   [F ]     1    [ J11  -J01 ] [Tp_1]
+   *   [Tp] = ----- * [-J10   J00 ] [Tp_2]
+   *           det
+   */
+  float inv_det = 1.0f / det;
+  vm->F  = inv_det * ( leg->J[1][1] * Tp_1 - leg->J[0][1] * Tp_2);
+  vm->Tp = inv_det * (-leg->J[1][0] * Tp_1 + leg->J[0][0] * Tp_2);
 }
 
 /**
@@ -179,6 +308,7 @@ LegInstance* LegInit(Leg_Init_Config_s* config) {
   leg_instance->joint_motor[1] = DMMotorInit(&config->joint_motor_config[1]);
   leg_instance->wheel_motor = DJIMotorInit(&config->wheel_motor_config);
 
+  PIDInit(&leg_instance->length_PID, &config->length_PID_config);
   leg_instance->update_flag.is_first_update = 1;
   leg_instance->update_flag.is_restart = 1;
   leg_instance->update_flag.is_off_ground = 0;
